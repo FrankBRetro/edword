@@ -18,6 +18,7 @@
 #   make CPU=040              EDW040.PRG   68040 or 68060 (with its FPU)
 #   make CPU=CF               EDWCF.PRG    ColdFire V4e (FireBee)
 #   make cpus                 all four
+#   make cpx                  extra/cpx/FCOLOUR.CPX (make dist builds it too)
 #   make dist                 all five, then DIST: DIST/EDWORD ready to copy to an
 #                             Atari (68000 program, resource files, dictionaries,
 #                             manual), DIST/CPU/<cpu> the faster programs, DIST/LANG/
@@ -180,11 +181,18 @@ mkdic: tools/mkdic.c charset.c wp.h
 clean:
 	rm -f *.o flags.stamp EDWORD.PRG MKDIC.TTP hosttest mkdic
 	rm -rf build EDW030.PRG EDW030F.PRG EDW040.PRG EDWCF.PRG EDWTEST.PRG EDWLITE.PRG DIST EDWORD-*.zip
+	rm -rf extra/cpx/build
 
 dist: EDWORD.PRG $(RSCS)
 	$(MAKE) cpus
 	$(MAKE) EDTEST=1
 	$(MAKE) LITE=1
+	$(MAKE) cpx
 	sh tools/mkdist.sh
 
-.PHONY: all clean cpus dist FORCE
+# FCOLOUR.CPX, the Colour Setup CPX with EdWord's themes (extra/cpx; it goes
+# in DIST/EXTRA/CPX)
+cpx:
+	$(MAKE) -C extra/cpx
+
+.PHONY: all clean cpus cpx dist FORCE

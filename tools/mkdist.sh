@@ -17,6 +17,8 @@
 #                       (DE, ES, IT, FR; CS, Czech, has no manual yet and
 #                       needs a Czech system font)
 #   DIST/TEST/          EDWTEST.PRG, the test build (see README.TXT)
+#   DIST/EXTRA/CPX/     FCOLOUR.CPX, a Colour Setup CPX with EdWord's themes
+#                       for the whole system, and FCOLOUR.TXT
 #   DIST/README.TXT     the same in short
 set -e
 cd "$(dirname "$0")/.."
@@ -34,6 +36,8 @@ for cpu in 030 030F 040 CF; do
 done
 mkdir -p DIST/TEST
 cp EDWTEST.PRG DIST/TEST/
+mkdir -p DIST/EXTRA/CPX
+cp extra/cpx/FCOLOUR.CPX extra/cpx/FCOLOUR.TXT DIST/EXTRA/CPX/
 n=1
 for lang in DE ES IT FR CS; do
     d=DIST/LANG/$lang
@@ -64,7 +68,10 @@ printf '%s\r\n' "EdWord $ver for Atari compatible computers" "" \
   "TEST        EDWTEST.PRG: a test. Put it in EDWORD and run it: it goes" \
   "            through every menu command, types in each view, saves," \
   "            exports and loads (in EDWORD\\EDTEST), then quits. What it" \
-  "            did is in EDWORD\\EDTEST.LOG; the last line says DONE." > DIST/README.TXT
+  "            did is in EDWORD\\EDTEST.LOG; the last line says DONE." \
+  "EXTRA\\CPX   FCOLOUR.CPX: Colour Setup for the Control Panel, with" \
+  "            EdWord's themes for the whole system's menus and 3D look." \
+  "            Copy it to your CPX folder; FCOLOUR.TXT tells you more." > DIST/README.TXT
 chmod -R u+w DIST
 zip=EDWORD-$ver.zip
 rm -f EDWORD-*.zip

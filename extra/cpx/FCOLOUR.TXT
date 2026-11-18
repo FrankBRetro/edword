@@ -1,0 +1,72 @@
+FCOLOUR.CPX - Colour Setup with EdWord's themes
+================================================
+
+A Control Panel extension (CPX) for XControl that sets the system's
+colours, in place of Atari's Colour Setup. It looks and works like
+Atari's Falcon Colour Setup, and adds EdWord's colour themes.
+
+Installing
+----------
+Copy FCOLOUR.CPX into your CPX folder (C:\CPX, or wherever XControl's
+Setup... says), then open the Control Panel and choose Options >
+Reload CPXs (or restart). It shows in the list as "FColour", titled
+"Colour Setup". You can keep Atari's Colour Setup too, or remove it.
+
+Using it
+--------
+  Theme: ...      Click the title bar for the list of themes:
+                  Atari       the 16 colours TOS 4 starts with (the
+                              VDI's own)
+                  Aubergine ... Terracotta
+                              EdWord's themes: the 3D face (pen 8), its
+                              dark edge (pen 9) and its light edge (pen 0,
+                              which TOS 4 also draws the menus and
+                              everything white in) take the theme's
+                              colours
+                  The title shows the theme the colours are in now -
+                  "Custom" once you have changed one of them by hand.
+  Colour boxes    Click one to set that colour; it gets a thick frame.
+  Bank            On a 256-colour or true colour screen, the slider on
+                  the left goes through the pens 16 at a time; its knob
+                  shows the first pen of the 16.
+  R  G  B         Red, green and blue, in the screen's own steps: 0-63
+                  on a Falcon, 0-15 on an STE, TT or the Falcon's ST
+                  modes, 0-7 on an ST. Click an arrow (hold it to keep
+                  going), drag a knob, or click a track to jump there.
+  Save            Keeps every colour (and the theme) inside FCOLOUR.CPX;
+                  they are put back each time the computer starts.
+  Ok              Keeps the colours you have set.
+  Cancel          Puts back the colours there were when you opened it.
+  Reload          Puts back the saved colours.
+
+On a true colour screen the pens are the VDI's: a colour only changes
+what is drawn after it, so when you close FColour the whole screen is
+drawn again.
+
+Notes
+-----
+- The #c line of NEWDESK.INF (TOS 4, MultiTOS) and DESKTOP.INF (older
+  TOS) holds the old ST Control Panel's palette, which TOS 4 doesn't
+  use; Atari puts back the colours TOS 4 really starts with.
+- A theme changes pen 0, so white in every program (documents too)
+  takes the theme's light tint. Choose Atari to put it back.
+- EdWord's own "Theme the system's menus and 3D look too" option does
+  the same for EdWord alone, while it is in front; with FColour the
+  whole system has the theme.
+- Tested with XControl 1.31 under MultiTOS on a Falcon.
+
+Building
+--------
+src\ holds the source (C and 68000 assembler, no C library). With the
+MiNT cross compiler (m68k-atari-mint-gcc) and python3:
+
+    make            FCOLOUR.CPX
+
+FColour is built with -mshort (16-bit int, as XControl calls a CPX)
+and keeps out of D2/A2, which XControl, the AES and the VDI may change.
+mkcpx.py puts the CPX header in front of the linked program.
+
+Licence
+-------
+MIT licence, Copyright (c) 2026 Francis C Bullen (see EdWord's
+LICENSE.TXT).
