@@ -118,7 +118,7 @@ static int rulers_on(DOC *d) { return pref_rulers && d->view != VIEW_CODES && d-
 
 /* the status line along the top: the font, the alignment, the page, the
  * zoom (drawn by EdWord, so a colour theme colours it too) */
-#define SBH (hchar + 4)
+#define SBH (hchar + 3)
 static void status_rect(DOC *d, GRECT *sb)
 {
     work_area(d, sb);
