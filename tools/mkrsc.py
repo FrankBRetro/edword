@@ -723,7 +723,7 @@ TB = [('UNDO', 'C_UNDO'), ('REDO', 'C_REDO'), ('PREVIEW', 'C_PREVIEW'), None,
 PVB = [('BACK', 'C_PREVIEW'), None, ('PREVPG', 'C_PVPREV'), ('NEXTPG', 'C_PVNEXT'), None,
        ('PVZOOM', 'C_PVZOOM'), None, ('PRINT', 'C_PRINT'), ('PDF', 'C_PDF')]
 BTNW, POPW = 22, 30
-ARROW = [0xFE00, 0x7C00, 0x3800]                     # the popup mark, 7 x 3
+ARROW = [0xFE00, 0x7C00, 0x3800, 0x1000]             # the popup mark, 7 x 4 with its tip
 
 def half(rows):
     """16 rows to 8: each pair OR-ed together"""
@@ -755,9 +755,15 @@ def toolbar(icons, big, buttons=None, name=None):
         if not big:
             data = half(data)
             mine = [(p, half(m)) for p, m in mine]
+        # per-icon nudge from the centred spot: the alignment marks and the
+        # zoom glass sit one pixel high, the spell-check one one pixel right
+        nudge = {'LEFT': (0, -1), 'CENTRE': (0, -1), 'RIGHT': (0, -1), 'JUSTIFY': (0, -1),
+                 'ZOOM': (0, -1), 'SPELL': (1, 0), 'UNDO': (1, 0), 'REDO': (-1, 0)}
+        dx, dy = nudge.get(icon, (0, 0))
+        h = ih - 1 if icon == 'PGBRK' else ih    # page break: 1px shorter, clear of the box
         def img(words, color, name):
-            return add(box, Obj(G_IMAGE, cp(0, 3), cp(0, (bh + 1 - ih) // 2), cp(2), cp(0, ih),
-                                spec=('img', dict(words=words, wb=2, hl=ih, color=color)), name=name))
+            return add(box, Obj(G_IMAGE, cp(0, 2 + dx), cp(0, (bh + 1 - h) // 2 + dy), cp(2), cp(0, h),
+                                spec=('img', dict(words=words, wb=2, hl=h, color=color)), name=name))
         cover = [0] * ih
         for k, (pen, m) in enumerate(mine):
             colour.append(img(m, pen, '%sL%d' % (icon, k)))
@@ -768,8 +774,8 @@ def toolbar(icons, big, buttons=None, name=None):
         else:
             img(data, 1, icon + 'IMG')          # the same in every number of colours
         if pop:
-            add(box, Obj(G_IMAGE, cp(0, w - 9), cp(0, bh // 2 - 1), cp(1), cp(0, 3),
-                         spec=('img', dict(words=ARROW, wb=2, hl=3, color=1)), name=icon + 'ARR'))
+            add(box, Obj(G_IMAGE, cp(0, w - 9), cp(0, (bh - 4) // 2), cp(1), cp(0, 4),
+                         spec=('img', dict(words=ARROW, wb=2, hl=4, color=1)), name=icon + 'ARR'))
         x += w + 2
     if name:                                 # the preview's page number
         add(root, Obj(G_STRING, cp(x // 8 + 1, x % 8), cp(0, (tbh - 1 - (16 if big else 8)) // 2), cp(24), cp(0, 16 if big else 8),
