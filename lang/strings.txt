@@ -956,11 +956,11 @@ cs: Zapnuto
 en: 
 @S_UNTITLED
 en: Untitled
-de: Unbenannt
-es: Sin título
-it: Senza nome
-fr: Sans titre
-cs: Bez názvu
+de: Neu
+es: Nuevo
+it: Nuovo
+fr: Nouveau
+cs: Nový
 @S_POINT
 en: point
 de: Punkt
