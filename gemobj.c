@@ -1338,25 +1338,46 @@ static void xor_shape(int type, long x0, long y0, long x1, long y1)
     } else xor_frame(x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, x0 < x1 ? x1 : x0, y0 < y1 ? y1 : y0);
 }
 
+/* with Shift held, the rubber band's end point is constrained: shapes get
+ * equal width and height (the larger of the two), lines go horizontal or
+ * vertical */
+static void rubber_snap(int type, short mx, short my, short *lx, short *ly, short k)
+{
+    long dx, dy, s;
+    if (!(k & (K_LSHIFT | K_RSHIFT))) return;
+    dx = *lx - mx; dy = *ly - my;
+    if (type == T_LINE) {
+        if (dx < 0 ? -dx : dx >= (dy < 0 ? -dy : dy)) *ly = my; else *lx = mx;
+        return;
+    }
+    s = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
+    *lx = (short)(mx + (dx < 0 ? -s : s));
+    *ly = (short)(my + (dy < 0 ? -s : s));
+}
+
 /* rubber band from (mx, my); returns the end point */
 static int rubber(int type, short mx, short my, short *ex, short *ey)
 {
-    short x, y, b, k, lx = mx, ly = my;
+    short x, y, b, k = 0, lx = mx, ly = my;
     wind_update(BEG_MCTRL);
     graf_mouse(THIN_CROSS, NULL);
     graf_mouse(M_OFF, NULL);
     xor_shape(type, mx, my, lx, ly);
     graf_mouse(M_ON, NULL);
     for (;;) {
+        short nx, ny;
         graf_mkstate(&x, &y, &b, &k);
         if (!(b & 1)) break;
-        if (x == lx && y == ly) { evnt_timer(10L); continue; }
+        nx = x; ny = y;
+        rubber_snap(type, mx, my, &nx, &ny, k);
+        if (nx == lx && ny == ly) { evnt_timer(10L); continue; }   /* nothing moved, don't redraw */
         graf_mouse(M_OFF, NULL);
         xor_shape(type, mx, my, lx, ly);
-        lx = x; ly = y;
+        lx = nx; ly = ny;
         xor_shape(type, mx, my, lx, ly);
         graf_mouse(M_ON, NULL);
     }
+    rubber_snap(type, mx, my, &lx, &ly, k);
     graf_mouse(M_OFF, NULL);
     xor_shape(type, mx, my, lx, ly);
     graf_mouse(M_ON, NULL);
