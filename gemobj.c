@@ -1366,6 +1366,35 @@ static int rubber(int type, short mx, short my, short *ex, short *ey)
     return lx != mx || ly != my;
 }
 
+/* move a shape: its box outline follows the mouse (the "move box"), with
+ * the hand pointer while dragging; returns the end point */
+static int move_rubber(short mx, short my, long bx0, long by0, long bx1, long by1, short *ex, short *ey)
+{
+    short x, y, b, k, lx = mx, ly = my;
+    wind_update(BEG_MCTRL);
+    graf_mouse(FLAT_HAND, NULL);
+    graf_mouse(M_OFF, NULL);
+    xor_frame(bx0 + lx - mx, by0 + ly - my, bx1 + lx - mx, by1 + ly - my);
+    graf_mouse(M_ON, NULL);
+    for (;;) {
+        graf_mkstate(&x, &y, &b, &k);
+        if (!(b & 1)) break;
+        if (x == lx && y == ly) { evnt_timer(10L); continue; }
+        graf_mouse(M_OFF, NULL);
+        xor_frame(bx0 + lx - mx, by0 + ly - my, bx1 + lx - mx, by1 + ly - my);
+        lx = x; ly = y;
+        xor_frame(bx0 + lx - mx, by0 + ly - my, bx1 + lx - mx, by1 + ly - my);
+        graf_mouse(M_ON, NULL);
+    }
+    graf_mouse(M_OFF, NULL);
+    xor_frame(bx0 + lx - mx, by0 + ly - my, bx1 + lx - mx, by1 + ly - my);
+    graf_mouse(M_ON, NULL);
+    dw_pointer();
+    wind_update(END_MCTRL);
+    *ex = lx; *ey = ly;
+    return lx != mx || ly != my;
+}
+
 /* a freehand stroke from (mx, my) while the button is held, drawn as it
  * goes inside the canvas; returns the number of screen points in xy */
 #define FH_MAX 2000
@@ -1555,8 +1584,19 @@ static void dw_click(short mx, short my, short clicks)
         k = shape_hit(o, px, py);
         if (k != dw.sel) { dw.sel = k; dw_redraw(); }
         if (k >= 0) {
-            /* drag it: the rubber band shows the move as a line */
-            if (rubber(T_LINE, mx, my, &x2, &y2)) {
+            /* drag it: the move box shows the shape's outline following the mouse */
+            {
+                SHAPE *t = &o->sh[k];
+                long bx0, by0, bx1, by1;
+                short ax = t->x1 < t->x2 ? t->x1 : t->x2, cx = t->x1 < t->x2 ? t->x2 : t->x1;
+                short ay = t->y1 < t->y2 ? t->y1 : t->y2, cy = t->y1 < t->y2 ? t->y2 : t->y1;
+                bx0 = dw.cx + pt2px_x(ax) * dw.num / dw.den;
+                by0 = dw.cy + pt2px_y(ay) * dw.num / dw.den;
+                bx1 = dw.cx + pt2px_x(cx) * dw.num / dw.den;
+                by1 = dw.cy + pt2px_y(cy) * dw.num / dw.den;
+                if (!move_rubber(mx, my, bx0, by0, bx1, by1, &x2, &y2)) return;
+            }
+            {
                 short dx, dy;
                 SHAPE *t = &o->sh[k];
                 to_pt(x2, y2, &qx, &qy);
