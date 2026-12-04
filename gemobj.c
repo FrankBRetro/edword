@@ -1260,6 +1260,12 @@ void draw_close_for(DOC *d, int i)
     else if (dw.oi > i) dw.oi--;
 }
 
+/* the mouse pointer for the tool: arrow to select, cross to draw */
+static void dw_pointer(void)
+{
+    graf_mouse(dw.tool == T_SELECT ? ARROW : THIN_CROSS, NULL);
+}
+
 void draw_edit(DOC *d, int i)
 {
     short x, y, w, h, ww;
@@ -1283,6 +1289,7 @@ void draw_edit(DOC *d, int i)
     dw.open = 1;
     dw_set_name();
     wind_open(dw.wh, x, y, w, h);
+    dw_pointer();
 }
 
 /* a change to the drawing: lay the document out again */
@@ -1353,7 +1360,7 @@ static int rubber(int type, short mx, short my, short *ex, short *ey)
     graf_mouse(M_OFF, NULL);
     xor_shape(type, mx, my, lx, ly);
     graf_mouse(M_ON, NULL);
-    graf_mouse(ARROW, NULL);
+    dw_pointer();
     wind_update(END_MCTRL);
     *ex = lx; *ey = ly;
     return lx != mx || ly != my;
@@ -1385,7 +1392,7 @@ static int freehand(short mx, short my, const GRECT *cv, short *xy)
         lx = x; ly = y;
         xy[n++] = x; xy[n++] = y;
     }
-    graf_mouse(ARROW, NULL);
+    dw_pointer();
     wind_update(END_MCTRL);
     return n / 2;
 }
@@ -1453,7 +1460,7 @@ static void button(int b, GRECT *wa)
     short px = (short)(wa->g_x + dw.bt[b].g_x), py = (short)(wa->g_y + dw.bt[b].g_y + dw.bt[b].g_h);
     int k, v;
     if (!o) return;
-    if (b < NTOOLS) { dw.tool = b; if (b != T_SELECT) dw.sel = -1; dw_redraw(); return; }
+    if (b < NTOOLS) { dw.tool = b; if (b != T_SELECT) dw.sel = -1; dw_pointer(); dw_redraw(); return; }
     switch (b) {
     case B_FILL:
         for (k = 0; k < NFILLS; k++) items[k] = L(fills[k]);
@@ -1614,7 +1621,7 @@ static void dw_key(short ks, short key)
     case 0x48: dy = (short)-step; break;
     case 0x50: dy = (short)step; break;
     case 0x0F:                                   /* Tab: next shape */
-        if (o->nsh) { dw.sel = (dw.sel + 1) % o->nsh; dw.tool = T_SELECT; dw_redraw(); }
+        if (o->nsh) { dw.sel = (dw.sel + 1) % o->nsh; dw.tool = T_SELECT; dw_pointer(); dw_redraw(); }
         return;
     default: return;
     }
