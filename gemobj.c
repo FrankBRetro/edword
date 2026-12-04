@@ -1260,6 +1260,12 @@ void draw_close_for(DOC *d, int i)
     else if (dw.oi > i) dw.oi--;
 }
 
+/* the mouse pointer for the tool: arrow to select, cross to draw */
+static void dw_pointer(void)
+{
+    graf_mouse(dw.tool == T_SELECT ? ARROW : THIN_CROSS, NULL);
+}
+
 void draw_edit(DOC *d, int i)
 {
     short x, y, w, h, ww;
@@ -1283,6 +1289,7 @@ void draw_edit(DOC *d, int i)
     dw.open = 1;
     dw_set_name();
     wind_open(dw.wh, x, y, w, h);
+    dw_pointer();
 }
 
 /* a change to the drawing: lay the document out again */
@@ -1331,29 +1338,79 @@ static void xor_shape(int type, long x0, long y0, long x1, long y1)
     } else xor_frame(x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, x0 < x1 ? x1 : x0, y0 < y1 ? y1 : y0);
 }
 
+/* with Shift held, the rubber band's end point is constrained: shapes get
+ * equal width and height (the larger of the two), lines go horizontal or
+ * vertical */
+static void rubber_snap(int type, short mx, short my, short *lx, short *ly, short k)
+{
+    long dx, dy, s;
+    if (!(k & (K_LSHIFT | K_RSHIFT))) return;
+    dx = *lx - mx; dy = *ly - my;
+    if (type == T_LINE) {
+        if (dx < 0 ? -dx : dx >= (dy < 0 ? -dy : dy)) *ly = my; else *lx = mx;
+        return;
+    }
+    s = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
+    *lx = (short)(mx + (dx < 0 ? -s : s));
+    *ly = (short)(my + (dy < 0 ? -s : s));
+}
+
 /* rubber band from (mx, my); returns the end point */
 static int rubber(int type, short mx, short my, short *ex, short *ey)
 {
-    short x, y, b, k, lx = mx, ly = my;
+    short x, y, b, k = 0, lx = mx, ly = my;
     wind_update(BEG_MCTRL);
     graf_mouse(THIN_CROSS, NULL);
     graf_mouse(M_OFF, NULL);
     xor_shape(type, mx, my, lx, ly);
     graf_mouse(M_ON, NULL);
     for (;;) {
+        short nx, ny;
+        graf_mkstate(&x, &y, &b, &k);
+        if (!(b & 1)) break;
+        nx = x; ny = y;
+        rubber_snap(type, mx, my, &nx, &ny, k);
+        if (nx == lx && ny == ly) { evnt_timer(10L); continue; }   /* nothing moved, don't redraw */
+        graf_mouse(M_OFF, NULL);
+        xor_shape(type, mx, my, lx, ly);
+        lx = nx; ly = ny;
+        xor_shape(type, mx, my, lx, ly);
+        graf_mouse(M_ON, NULL);
+    }
+    rubber_snap(type, mx, my, &lx, &ly, k);
+    graf_mouse(M_OFF, NULL);
+    xor_shape(type, mx, my, lx, ly);
+    graf_mouse(M_ON, NULL);
+    dw_pointer();
+    wind_update(END_MCTRL);
+    *ex = lx; *ey = ly;
+    return lx != mx || ly != my;
+}
+
+/* move a shape: its box outline follows the mouse (the "move box"), with
+ * the hand pointer while dragging; returns the end point */
+static int move_rubber(short mx, short my, long bx0, long by0, long bx1, long by1, short *ex, short *ey)
+{
+    short x, y, b, k, lx = mx, ly = my;
+    wind_update(BEG_MCTRL);
+    graf_mouse(FLAT_HAND, NULL);
+    graf_mouse(M_OFF, NULL);
+    xor_frame(bx0 + lx - mx, by0 + ly - my, bx1 + lx - mx, by1 + ly - my);
+    graf_mouse(M_ON, NULL);
+    for (;;) {
         graf_mkstate(&x, &y, &b, &k);
         if (!(b & 1)) break;
         if (x == lx && y == ly) { evnt_timer(10L); continue; }
         graf_mouse(M_OFF, NULL);
-        xor_shape(type, mx, my, lx, ly);
+        xor_frame(bx0 + lx - mx, by0 + ly - my, bx1 + lx - mx, by1 + ly - my);
         lx = x; ly = y;
-        xor_shape(type, mx, my, lx, ly);
+        xor_frame(bx0 + lx - mx, by0 + ly - my, bx1 + lx - mx, by1 + ly - my);
         graf_mouse(M_ON, NULL);
     }
     graf_mouse(M_OFF, NULL);
-    xor_shape(type, mx, my, lx, ly);
+    xor_frame(bx0 + lx - mx, by0 + ly - my, bx1 + lx - mx, by1 + ly - my);
     graf_mouse(M_ON, NULL);
-    graf_mouse(ARROW, NULL);
+    dw_pointer();
     wind_update(END_MCTRL);
     *ex = lx; *ey = ly;
     return lx != mx || ly != my;
@@ -1385,7 +1442,7 @@ static int freehand(short mx, short my, const GRECT *cv, short *xy)
         lx = x; ly = y;
         xy[n++] = x; xy[n++] = y;
     }
-    graf_mouse(ARROW, NULL);
+    dw_pointer();
     wind_update(END_MCTRL);
     return n / 2;
 }
@@ -1453,7 +1510,7 @@ static void button(int b, GRECT *wa)
     short px = (short)(wa->g_x + dw.bt[b].g_x), py = (short)(wa->g_y + dw.bt[b].g_y + dw.bt[b].g_h);
     int k, v;
     if (!o) return;
-    if (b < NTOOLS) { dw.tool = b; if (b != T_SELECT) dw.sel = -1; dw_redraw(); return; }
+    if (b < NTOOLS) { dw.tool = b; if (b != T_SELECT) dw.sel = -1; dw_pointer(); dw_redraw(); return; }
     switch (b) {
     case B_FILL:
         for (k = 0; k < NFILLS; k++) items[k] = L(fills[k]);
@@ -1548,8 +1605,19 @@ static void dw_click(short mx, short my, short clicks)
         k = shape_hit(o, px, py);
         if (k != dw.sel) { dw.sel = k; dw_redraw(); }
         if (k >= 0) {
-            /* drag it: the rubber band shows the move as a line */
-            if (rubber(T_LINE, mx, my, &x2, &y2)) {
+            /* drag it: the move box shows the shape's outline following the mouse */
+            {
+                SHAPE *t = &o->sh[k];
+                long bx0, by0, bx1, by1;
+                short ax = t->x1 < t->x2 ? t->x1 : t->x2, cx = t->x1 < t->x2 ? t->x2 : t->x1;
+                short ay = t->y1 < t->y2 ? t->y1 : t->y2, cy = t->y1 < t->y2 ? t->y2 : t->y1;
+                bx0 = dw.cx + pt2px_x(ax) * dw.num / dw.den;
+                by0 = dw.cy + pt2px_y(ay) * dw.num / dw.den;
+                bx1 = dw.cx + pt2px_x(cx) * dw.num / dw.den;
+                by1 = dw.cy + pt2px_y(cy) * dw.num / dw.den;
+                if (!move_rubber(mx, my, bx0, by0, bx1, by1, &x2, &y2)) return;
+            }
+            {
                 short dx, dy;
                 SHAPE *t = &o->sh[k];
                 to_pt(x2, y2, &qx, &qy);
@@ -1614,7 +1682,7 @@ static void dw_key(short ks, short key)
     case 0x48: dy = (short)-step; break;
     case 0x50: dy = (short)step; break;
     case 0x0F:                                   /* Tab: next shape */
-        if (o->nsh) { dw.sel = (dw.sel + 1) % o->nsh; dw.tool = T_SELECT; dw_redraw(); }
+        if (o->nsh) { dw.sel = (dw.sel + 1) % o->nsh; dw.tool = T_SELECT; dw_pointer(); dw_redraw(); }
         return;
     default: return;
     }
