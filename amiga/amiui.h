@@ -440,6 +440,7 @@ void  obj_draw_handles(DOC *d, GRECT *tp);
 int   obj_key(DOC *d, int key, int qual);
 void  cmd_picture(DOC *d);
 int   picture_insert(DOC *d, const char *path);
+void  obj_changed(DOC *d);                      /* after changing d->a.objs[] */
 int   picture_add(DOC *d, const char *path);  /* added, not selected: its object, or -1 */
 /* amiclip.c: the clipboard's ten slots, files in T: while EdWord runs */
 int   slot_copy(DOC *d, int n);

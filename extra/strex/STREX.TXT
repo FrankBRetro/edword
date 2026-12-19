@@ -91,7 +91,7 @@ EdWord's own:
                         dialog)
     FILENAME            RESULT: the active document's file name ("" if
                         it has never been saved)
-    VERSION             RESULT: "EdWord 3.4.0"
+    VERSION             RESULT: "EdWord 3.4.1"
     PUBSCREEN           RESULT: "" (Amiga public screens have no Atari
                         equivalent; there for scripts written for both)
 

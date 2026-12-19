@@ -2552,6 +2552,114 @@ static char *rx_word(char **p)
     return w;
 }
 
+/* "12.5" (or "12,5") millimetres in twips; -1 if it isn't one */
+static long rx_mm(const char *s)
+{
+    long v = 0, f = 0, div = 1;
+    int any = 0;
+    if (!s) return -1;
+    while (*s >= '0' && *s <= '9') { v = v * 10 + (*s++ - '0'); any = 1; if (v > 2000) return -1; }
+    if (*s == '.' || *s == ',') {
+        s++;
+        while (*s >= '0' && *s <= '9') {
+            if (div < 100) { f = f * 10 + (*s - '0'); div *= 10; }
+            s++;
+            any = 1;
+        }
+    }
+    if (*s || !any) return -1;
+    return ((v * div + f) * 14400L / 254 + div / 2) / div;     /* 1440 twips an inch */
+}
+
+/* twips as millimetres with one decimal */
+static char *rx_tw2mm(long tw, char *out)
+{
+    long t = (tw * 254L + 720) / 1440;          /* tenths of a millimetre */
+    sprintf(out, "%ld.%ld", t / 10, t % 10);
+    return out;
+}
+
+/* PICTURE..., the pictures (and drawings) of the active document, as the
+ * Atari version's STREX port has them: the selected one, sizes and
+ * places in millimetres from the page's top left corner */
+static long rexx_picture(DOC *d, const char *sub, char *p, char *res)
+{
+    static const char *const wraps[] = { "NONE", "BOX", "SHAPE" };
+    char m[4][16], *arg;
+    long pw = (long)PS(d).w * TWIPS, ph = (long)PS(d).h * TWIPS, w, h, x, y;
+    OBJ *o;
+    int i;
+    if (!*sub) {                                /* PICTURE [name]: insert */
+        int before = d->a.nobj;
+        if (!doc_win(d)) return RC_WARN;
+        if (d->a.nobj >= MAX_OBJS || d->nimg >= MAX_IMGS) return RC_WARN;
+        arg = rx_word(&p);
+        if (!arg) cmd_picture(d);               /* the file requester */
+        else {
+            BPTR l = Lock((STRPTR)arg, ACCESS_READ);
+            if (!l) return RC_ERROR;
+            UnLock(l);
+            if (!picture_insert(d, arg)) return RC_ERROR;
+        }
+        if (d->a.nobj == before) return RC_WARN;        /* cancelled */
+        sprintf(res, "%d", d->selobj + 1);
+        return 0;
+    }
+    if (!strcmp(sub, "SELECT")) {
+        arg = rx_word(&p);
+        if (!arg || atoi(arg) < 0 || atoi(arg) > d->a.nobj) return RC_ERROR;
+        obj_select(d, atoi(arg) - 1);           /* 0: none */
+        return 0;
+    }
+    if (d->selobj < 0 || d->selobj >= d->a.nobj) return RC_WARN;      /* none selected */
+    o = &d->a.objs[d->selobj];
+    if (!strcmp(sub, "SIZE")) {                 /* w [h]: without h, in proportion */
+        w = rx_mm(rx_word(&p));
+        arg = rx_word(&p);
+        h = arg ? rx_mm(arg) : (o->w > 0 ? o->h * w / o->w : w);
+        if (w <= 0 || h <= 0) return RC_ERROR;
+        if (!arg && w > pw) { h = h * pw / w; w = pw; }
+        if (!arg && h > ph) { w = w * ph / h; h = ph; }
+        if (w > pw) w = pw;
+        if (h > ph) h = ph;
+        if (w < 6 * TWIPS) w = 6 * TWIPS;
+        if (h < 6 * TWIPS) h = 6 * TWIPS;
+        o->w = w;
+        o->h = h;
+        if (o->x + w > pw) o->x = pw - w;
+        if (o->y + h > ph) o->y = ph - h;
+        obj_changed(d);
+        return 0;
+    }
+    if (!strcmp(sub, "POS")) {                  /* x y on its page */
+        x = rx_mm(rx_word(&p));
+        y = rx_mm(rx_word(&p));
+        if (x < 0 || y < 0) return RC_ERROR;
+        o->x = x + o->w > pw ? pw - o->w : x;
+        o->y = y + o->h > ph ? ph - o->h : y;
+        obj_changed(d);
+        return 0;
+    }
+    if (!strcmp(sub, "WRAP")) {
+        arg = rx_word(&p);
+        if (!arg) return RC_ERROR;
+        for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+        for (i = 0; i < 3 && strcmp(arg, wraps[i]); i++) ;
+        if (i == 3) return RC_ERROR;
+        o->wrap = (short)(i == 0 ? WR_NONE : i == 1 ? WR_BOX : WR_SHAPE);
+        obj_changed(d);
+        return 0;
+    }
+    if (!strcmp(sub, "INFO")) {                 /* "page x y w h wrap" */
+        sprintf(res, "%d %s %s %s %s %s", o->page + 1, rx_tw2mm(o->x, m[0]), rx_tw2mm(o->y, m[1]),
+                rx_tw2mm(o->w, m[2]), rx_tw2mm(o->h, m[3]),
+                o->wrap == WR_NONE ? "NONE" : o->wrap == WR_SHAPE ? "SHAPE" : "BOX");
+        return 0;
+    }
+    if (!strcmp(sub, "DELETE")) { obj_delete(d); return 0; }
+    return RC_FATAL;
+}
+
 /* one command; *res gets a result string, if any. Returns an ARexx
  * return code: 0 done, 5 not possible now, 10 failed, 20 unknown */
 static long rexx_command(char *line, char *res)
@@ -2630,6 +2738,10 @@ static long rexx_command(char *line, char *res)
     if (!strcmp(cmd, "FILENAME")) { if (!d) return RC_WARN; strcpy(res, d->path); return 0; }
     if (!strcmp(cmd, "VERSION")) { sprintf(res, "EdWord %s", ED_VERSION); return 0; }
     if (!strcmp(cmd, "PUBSCREEN")) { strcpy(res, on_wb ? "Workbench" : app_name); return 0; }
+    if (!strncmp(cmd, "PICTURE", 7)) {
+        if (!d) return RC_WARN;
+        return rexx_picture(d, cmd + 7, p, res);
+    }
     return RC_FATAL;
 }
 

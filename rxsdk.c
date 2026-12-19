@@ -13,7 +13,7 @@
 
 #if defined(__MINT__) || defined(__atarist__)
 #define RXS_ATARI 1
-#include <osbind.h>
+#include <mint/osbind.h>
 #include <gem.h>
 #else
 #include <stdio.h>
@@ -24,13 +24,14 @@
 #include <sys/select.h>
 #include <sys/time.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #endif
 
 #define QMAX    8               /* commands waiting while one runs      */
 #define RMAX    16              /* results not yet freed by the script  */
 
 struct RxsPort {
-    char       base[8];
+    char       base[9];
     char       name[RXS_NAMEMAX + 2];
     short      apid;
     RxsHandler fn;
@@ -39,6 +40,8 @@ struct RxsPort {
     int        nq;
     void      *queue[QMAX];
     char      *results[RMAX];
+    void      *deferred[RXS_MAXDEFER];  /* open tickets                    */
+    int        defer_ok;                /* run_cmd: a ticket may be taken  */
 #ifndef RXS_ATARI
     int        lfd, rfd;
     char       path[110];
@@ -64,7 +67,8 @@ static void upcopy(char *d, const char *s, int max)
 /* run one command through the handler; returns the code, and the result
  * in *res (owned by the port's results list) when one is to go back */
 static long run_cmd(RxsPort *p, const char *cmd, long len, int wantres,
-                    char **res, long *reslen);
+                    char **res, long *reslen, void *ticket);
+static char *keep_result(RxsPort *p, const char *s, long len);
 
 /* ===================================================================== */
 #ifdef RXS_ATARI
@@ -159,7 +163,7 @@ RxsPort *rxs_open(const char *base, short ap_id, RxsHandler fn, void *user)
     if (!rxs_available() || ap_id < 0) return 0;
     p = (RxsPort *)calloc(1, sizeof(RxsPort));
     if (!p) return 0;
-    upcopy(p->base, base, 7);
+    upcopy(p->base, base, 8);
     p->apid = ap_id;
     p->fn = fn;
     p->user = user;
@@ -171,8 +175,11 @@ static void reply(RxsPort *p, RxsMsg *m)
 {
     char *res = 0;
     long reslen = 0;
+    long rc;
     if (m->magic != RXS_MAGIC || m->version < 1) return;
-    m->rc = run_cmd(p, m->cmd, m->cmdlen, (m->flags & RXS_WANTRES) != 0, &res, &reslen);
+    rc = run_cmd(p, m->cmd, m->cmdlen, (m->flags & RXS_WANTRES) != 0, &res, &reslen, m);
+    if (rc == RXS_DEFERRED) return;             /* rxs_reply() answers */
+    m->rc = rc;
     m->result = res;
     m->reslen = reslen;
     send_msg(m->client, RXS_REPLY, p->apid, m, 0);
@@ -236,6 +243,26 @@ static int handle(RxsPort *p, short *msg, int later)
     return 0;
 }
 
+int rxs_reply(RxsPort *p, void *ticket, long rc, const char *result, long len)
+{
+    RxsMsg *m = (RxsMsg *)ticket;
+    int i;
+    if (!p || !m) return 0;
+    for (i = 0; i < RXS_MAXDEFER && p->deferred[i] != ticket; i++) ;
+    if (i == RXS_MAXDEFER) return 0;
+    p->deferred[i] = 0;
+    m->result = 0;
+    m->reslen = 0;
+    if (rc == 0 && result && (m->flags & RXS_WANTRES)) {
+        if (len < 0) len = (long)strlen(result);
+        m->result = keep_result(p, result, len);
+        if (m->result) m->reslen = len;
+    }
+    m->rc = rc;
+    send_msg(m->client, RXS_REPLY, p->apid, m, 0);
+    return 1;
+}
+
 int rxs_message(RxsPort *p, short *msg) { return handle(p, msg, 0); }
 int rxs_message_later(RxsPort *p, short *msg) { return handle(p, msg, 1); }
 
@@ -243,6 +270,8 @@ void rxs_close(RxsPort *p)
 {
     int i, left;
     if (!p) return;
+    for (i = 0; i < RXS_MAXDEFER; i++)
+        if (p->deferred[i]) rxs_reply(p, p->deferred[i], RXS_RC_FATAL, 0, 0);
     if (p->name[0]) {
         short r = rexxd_id();
         if (r >= 0) send_msg(r, RXS_UNREGISTER, p->apid, 0, p->name);
@@ -266,34 +295,72 @@ void rxs_close(RxsPort *p)
 static short c_apid = -1;
 static int c_init;
 
-int rxs_send(const char *port, const char *cmd, long cmdlen, int wantres,
-             long *rc, char **res, long *reslen, volatile int *brk)
+/* the AES as a client (once), where STREX can work: 0 ok, -1 not */
+static int client_init(void)
 {
-    short msg[8], d, ev, host = -1, rexxd;
-    char name[RXS_NAMEMAX + 1];
-    RxsMsg *m;
-    int tries, n = 0;
-    *rc = 0;
-    *res = 0;
-    *reslen = 0;
-    /* plain TOS: no AES calls at all, just "no such port" */
-    if (!mt_system()) return RXS_NOPORT;
+    /* plain TOS: no AES calls at all */
+    if (!mt_system()) return -1;
     if (!c_init) { c_init = 1; c_apid = appl_init(); }
-    if (c_apid >= 0 && !rxs_available()) return RXS_NOPORT;
-    if (c_apid < 0 || strlen(port) > RXS_NAMEMAX) return RXS_NOPORT;
+    if (c_apid < 0 || !rxs_available()) return -1;
+    return 0;
+}
+
+/* the ap_id of the program with that port, -1 none, -2 break */
+static short lookup(const char *port, volatile int *brk)
+{
+    short msg[8], d, ev, rexxd;
+    char name[RXS_NAMEMAX + 1];
+    int tries;
+    if (client_init() < 0 || strlen(port) > RXS_NAMEMAX) return -1;
     rexxd = rexxd_id();
-    if (rexxd < 0) return RXS_NOPORT;
+    if (rexxd < 0) return -1;
     upcopy(name, port, RXS_NAMEMAX);
     send_msg(rexxd, RXS_LOOKUP, c_apid, 0, name);
     for (tries = 0; tries < 30; tries++) {      /* up to 3 seconds */
         ev = evnt_multi(MU_MESAG | MU_TIMER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                         msg, 100L, &d, &d, &d, &d, &d, &d);
-        if ((ev & MU_MESAG) && msg[0] == RXS_PORT && !strncmp((char *)(msg + 4), name, 8)) {
-            host = msg[3];
-            break;
-        }
-        if (brk && *brk) return RXS_BREAK;
+        if ((ev & MU_MESAG) && msg[0] == RXS_PORT && !strncmp((char *)(msg + 4), name, 8))
+            return msg[3] >= 0 ? msg[3] : -1;
+        if (brk && *brk) return -2;
     }
+    return -1;
+}
+
+int rxs_exists(const char *port) { return lookup(port, 0) >= 0; }
+
+int rxs_launch(const char *prog, const char *args)
+{
+    char tail[128];
+    const char *e = strrchr(prog, '.');
+    long n = args ? (long)strlen(args) : 0;
+    int gem = e && (!strcmp(e, ".PRG") || !strcmp(e, ".prg") || !strcmp(e, ".APP") ||
+                    !strcmp(e, ".app") || !strcmp(e, ".GTP") || !strcmp(e, ".gtp"));
+    if (n > 124) n = 124;
+    tail[0] = (char)n;
+    if (n) memcpy(tail + 1, args, (size_t)n);
+    tail[n + 1] = 0;
+    if (client_init() == 0) {
+        /* MagiC: mode 1 with 100 runs it in parallel; MultiTOS, XaAES:
+         * mode 0 launches beside the others.  0 means it failed. */
+        short r = cookie(0x4D616758L /* MagX */) ? shel_write(1, gem, 100, (char *)prog, tail)
+                                                 : shel_write(0, gem, 0, (char *)prog, tail);
+        if (r > 0) return 0;
+    }
+    if (!mt_system()) return -1;
+    return Pexec(100, prog, tail, 0L) >= 0 ? 0 : -1;    /* MiNT: in the background */
+}
+
+int rxs_send(const char *port, const char *cmd, long cmdlen, int wantres,
+             long *rc, char **res, long *reslen, volatile int *brk)
+{
+    short msg[8], d, ev, host;
+    RxsMsg *m;
+    int n = 0;
+    *rc = 0;
+    *res = 0;
+    *reslen = 0;
+    host = lookup(port, brk);
+    if (host == -2) return RXS_BREAK;
     if (host < 0) return RXS_NOPORT;
 
     m = (RxsMsg *)gmalloc((long)sizeof(RxsMsg) + cmdlen);
@@ -427,7 +494,7 @@ RxsPort *rxs_open(const char *base, short ap_id, RxsHandler fn, void *user)
     if (!rxs_available()) return 0;
     p = (RxsPort *)calloc(1, sizeof(RxsPort));
     if (!p) return 0;
-    upcopy(p->base, base, 7);
+    upcopy(p->base, base, 8);
     p->fn = fn;
     p->user = user;
     p->lfd = p->rfd = -1;
@@ -456,6 +523,41 @@ RxsPort *rxs_open(const char *base, short ap_id, RxsHandler fn, void *user)
     return p;
 }
 
+typedef struct HostTicket { int fd, want; } HostTicket;
+
+/* the answer to a command, down its connection, which is then closed */
+static void host_answer(RxsPort *p, int fd, long rc, char *res, long reslen)
+{
+    char line[64];
+    int i;
+    snprintf(line, sizeof line, "RC %ld %ld\n", rc, res ? reslen : -1L);
+    wr(fd, line, (long)strlen(line));
+    if (res) {
+        wr(fd, res, reslen);
+        for (i = 0; i < RMAX; i++) if (p->results[i] == res) p->results[i] = 0;
+        gfree(res);
+    }
+    close(fd);
+}
+
+int rxs_reply(RxsPort *p, void *ticket, long rc, const char *result, long len)
+{
+    HostTicket *t = (HostTicket *)ticket;
+    char *res = 0;
+    int i;
+    if (!p || !t) return 0;
+    for (i = 0; i < RXS_MAXDEFER && p->deferred[i] != ticket; i++) ;
+    if (i == RXS_MAXDEFER) return 0;
+    p->deferred[i] = 0;
+    if (rc == 0 && result && t->want) {
+        if (len < 0) len = (long)strlen(result);
+        res = keep_result(p, result, len);
+    }
+    host_answer(p, t->fd, rc, res, res ? len : 0);
+    free(t);
+    return 1;
+}
+
 int rxs_fd(RxsPort *p) { return p ? p->lfd : -1; }
 
 int rxs_poll(RxsPort *p, int timeout_ms)
@@ -480,17 +582,15 @@ int rxs_poll(RxsPort *p, int timeout_ms)
             len < 0 || !(cmd = (char *)malloc((size_t)len + 1))) { close(fd); continue; }
         if (rd(fd, cmd, len) < 0) { free(cmd); close(fd); continue; }
         cmd[len] = 0;
-        rc = run_cmd(p, cmd, len, want, &res, &reslen);
-        free(cmd);
-        snprintf(line, sizeof line, "RC %ld %ld\n", rc, res ? reslen : -1L);
-        wr(fd, line, (long)strlen(line));
-        if (res) {
-            int i;
-            wr(fd, res, reslen);
-            for (i = 0; i < RMAX; i++) if (p->results[i] == res) p->results[i] = 0;
-            gfree(res);
+        {
+            HostTicket *t = (HostTicket *)malloc(sizeof(HostTicket));
+            if (t) { t->fd = fd; t->want = want; }
+            rc = run_cmd(p, cmd, len, want, &res, &reslen, t);
+            free(cmd);
+            if (rc == RXS_DEFERRED) { done++; continue; }     /* rxs_reply() answers */
+            free(t);
         }
-        close(fd);
+        host_answer(p, fd, rc, res, reslen);
         done++;
     }
 }
@@ -499,6 +599,8 @@ void rxs_close(RxsPort *p)
 {
     int i;
     if (!p) return;
+    for (i = 0; i < RXS_MAXDEFER; i++)
+        if (p->deferred[i]) rxs_reply(p, p->deferred[i], RXS_RC_FATAL, 0, 0);
     if (p->lfd >= 0) { close(p->lfd); unlink(p->path); }
     if (p->rfd >= 0) close(p->rfd);             /* REXXD drops the name */
     for (i = 0; i < RMAX; i++) gfree(p->results[i]);
@@ -546,6 +648,41 @@ int rxs_send(const char *port, const char *cmd, long cmdlen, int wantres,
 
 void rxs_client_exit(void) {}
 
+int rxs_exists(const char *port)
+{
+    char name[RXS_NAMEMAX + 1], line[64];
+    int fd, r;
+    if (!rxs_available() || strlen(port) > RXS_NAMEMAX) return 0;
+    upcopy(name, port, RXS_NAMEMAX);
+    fd = sock_connect("REXXD");
+    if (fd < 0) return 0;
+    snprintf(line, sizeof line, "LOOK %s\n", name);
+    r = wr(fd, line, (long)strlen(line)) == 0 && rdline(fd, line, sizeof line) >= 0 && !strcmp(line, "OK");
+    close(fd);
+    return r;
+}
+
+int rxs_launch(const char *prog, const char *args)
+{
+    pid_t pid = fork();
+    int st;
+    if (pid < 0) return -1;
+    if (pid == 0) {                             /* a grandchild runs it: no zombie */
+        if (fork() == 0) {
+            char *cmd = (char *)malloc(strlen(prog) + (args ? strlen(args) : 0) + 2);
+            if (!cmd) _exit(127);
+            strcpy(cmd, prog);
+            if (args && *args) { strcat(cmd, " "); strcat(cmd, args); }
+            setsid();
+            execl("/bin/sh", "sh", "-c", cmd, (char *)0);
+            _exit(127);
+        }
+        _exit(0);
+    }
+    waitpid(pid, &st, 0);
+    return 0;
+}
+
 #endif
 
 /* ===================================================================== */
@@ -564,13 +701,30 @@ int rxs_set_result(RxsResult *r, const char *s, long len)
     return 1;
 }
 
+void *rxs_defer(RxsResult *res) { return res ? res->ticket : 0; }
+
+/* a copy of a result in global memory, listed until the script frees it */
+static char *keep_result(RxsPort *p, const char *s, long len)
+{
+    char *r;
+    int i;
+    for (i = 0; i < RMAX && p->results[i]; i++) ;
+    if (i == RMAX) return 0;
+    r = (char *)gmalloc(len + 1);
+    if (!r) return 0;
+    memcpy(r, s, (size_t)len);
+    r[len] = 0;
+    p->results[i] = r;
+    return r;
+}
+
 static long run_cmd(RxsPort *p, const char *cmd, long len, int wantres,
-                    char **res, long *reslen)
+                    char **res, long *reslen, void *ticket)
 {
     RxsResult r;
     char *c = (char *)malloc((size_t)len + 1);
     long rc;
-    int i;
+    int i, slot;
     *res = 0;
     *reslen = 0;
     if (!c) return RXS_RC_FATAL;
@@ -578,8 +732,17 @@ static long run_cmd(RxsPort *p, const char *cmd, long len, int wantres,
     c[len] = 0;
     r.s = 0;
     r.len = 0;
+    /* a ticket only while there's room to keep it */
+    for (slot = 0; slot < RXS_MAXDEFER && p->deferred[slot]; slot++) ;
+    r.ticket = slot < RXS_MAXDEFER ? ticket : 0;
     rc = p->fn ? p->fn(p->user, c, &r) : RXS_RC_FATAL;
     free(c);
+    if (rc == RXS_DEFERRED) {
+        if (r.s) gfree(r.s);
+        if (!r.ticket) return RXS_RC_FATAL;     /* deferred without a ticket */
+        p->deferred[slot] = r.ticket;
+        return rc;
+    }
     if (r.s && rc == 0 && wantres) {
         for (i = 0; i < RMAX && p->results[i]; i++) ;
         if (i < RMAX) {

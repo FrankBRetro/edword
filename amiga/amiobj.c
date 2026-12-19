@@ -77,6 +77,13 @@ static void obj_moved(DOC *d)
     doc_changed(d);
 }
 
+/* an object changed from outside (an ARexx script): laid out, redrawn and
+ * undoable as a drag would be */
+void obj_changed(DOC *d)
+{
+    obj_moved(d);
+}
+
 static int handle_at(DOC *d, GRECT *tp, short mx, short my)
 {
     long x0, y0, x1, y1, hx[4], hy[4];

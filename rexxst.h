@@ -98,14 +98,15 @@ typedef struct RxsMsg {
 
 /* ---- hosts ------------------------------------------------------------ */
 typedef struct RxsPort RxsPort;
-typedef struct RxsResult { char *s; long len; } RxsResult;
+typedef struct RxsResult { char *s; long len; void *ticket; } RxsResult;
 
 /* cmd is a private, writable, NUL ended copy.  Return an RXS_RC_ code
  * (or any number: it becomes RC).  A result is only passed back with
  * return code 0 and when the script asked for one. */
 typedef long (*RxsHandler)(void *user, char *cmd, RxsResult *res);
 
-/* Open a port; base is up to 7 characters ("EDWORD").  ap_id is yours
+/* Open a port; base is up to 8 characters ("EDWORD", "FARCHIVE"; with 8
+ * there can be 9 copies, .1 to .9, else 99).  ap_id is yours
  * from appl_init() (ignored on host builds).  The port gets its name
  * when REXXD answers (rxs_name() is "" until then), and again whenever
  * REXXD is (re)started.  Returns NULL when STREX can't work here (see
@@ -122,6 +123,21 @@ int rxs_available(void);
 
 /* Set the result string (len < 0: up to the NUL).  0 when out of memory. */
 int rxs_set_result(RxsResult *r, const char *s, long len);
+
+/* Answering later.  A command that starts a long job (loading a file in
+ * a background worker, say) can hold the script's command open instead
+ * of making the program wait: the handler calls rxs_defer(res), keeps
+ * the ticket and returns RXS_DEFERRED; when the job is done the program
+ * calls rxs_reply() with the ticket.  The script waits as for any
+ * command; other commands (from it or other scripts) run meanwhile.
+ * rxs_close() answers tickets still open with RXS_RC_FATAL. */
+#define RXS_DEFERRED    (-32767L)
+#define RXS_MAXDEFER    8               /* open tickets per port        */
+void *rxs_defer(RxsResult *res);        /* NULL: too many open; then
+                                           answer now (e.g. RXS_RC_WARN) */
+int   rxs_reply(RxsPort *p, void *ticket, long rc, const char *result, long len);
+                                        /* result may be NULL; len < 0:
+                                           up to the NUL.  0 if ticket bad */
 
 #if defined(__MINT__) || defined(__atarist__)
 /* Pass every AES message here; returns 1 if it was STREX's (handled). */
@@ -147,5 +163,14 @@ int rxs_poll(RxsPort *p, int timeout_ms);       /* run waiting commands */
 int  rxs_send(const char *port, const char *cmd, long cmdlen, int wantres,
               long *rc, char **res, long *reslen, volatile int *brk);
 void rxs_client_exit(void);     /* at the end of the program            */
+
+/* 1 if a program has that port now (REXXD asked), else 0 */
+int  rxs_exists(const char *port);
+
+/* Start a program without waiting for it: a GEM program through the AES
+ * (shel_write), so it runs beside the others; a TOS/TTP program with
+ * Pexec mode 100 (MiNT).  Host builds: in the background with /bin/sh.
+ * Returns 0 when it was started, -1 if not. */
+int  rxs_launch(const char *prog, const char *args);
 
 #endif
