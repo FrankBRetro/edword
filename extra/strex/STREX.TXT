@@ -66,6 +66,11 @@ The commands every program has (as the Amiga style guide lists them):
                         file selector
     CLOSE               closes its window (asks to save if it changed)
     PRINT               prints it (the print dialog)
+    PRINT NOW [dpi|LOW] prints all of it at once, with no dialog: to
+                        the GDOS printer (with XGDOS, a numbered PDF
+                        file).  dpi: at most that many dots per inch
+                        for this print; LOW the lowest (the screen's),
+                        the quickest.  rc 10 if there's no printer
     QUIT [FORCE]        quits; FORCE quits without asking to save
     CUT, COPY, PASTE    the clipboard
     ERASE               deletes the selection
@@ -81,17 +86,22 @@ The commands every program has (as the Amiga style guide lists them):
 
 EdWord's own:
 
-    TEXT text           types the text at the cursor, as if typed on
-                        the keyboard.  The rest of the line is the text;
-                        put it in quotes to keep leading spaces
+    TEXT text           puts the text in at the cursor, all in one go
+                        (laid out and drawn once, however long), in the
+                        style typing would have.  The rest of the line
+                        is the text; put it in quotes to keep leading
+                        spaces.  A newline ('0a'x) in it starts a new
+                        paragraph, so a whole letter can go in at once
     NEWLINE             a new paragraph (Return)
+    FONTSIZE n          the size, in points (4 to 120), for the text
+                        typed or put in next, or of the selection
     GOTOPAGE n          moves to page n
     PREVPAGE, NEXTPAGE  the previous or next page
     PDF                 exports the active document as PDF (the PDF
                         dialog)
     FILENAME            RESULT: the active document's file name ("" if
                         it has never been saved)
-    VERSION             RESULT: "EdWord 3.4.1"
+    VERSION             RESULT: "EdWord 3.4.2"
     PUBSCREEN           RESULT: "" (Amiga public screens have no Atari
                         equivalent; there for scripts written for both)
 

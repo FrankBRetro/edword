@@ -1,4 +1,4 @@
-# EdWord 3.0 - a GDOS word processor for the Atari ST
+# EdWord 3.4 - a GDOS word processor for the Atari ST
 
 (also for PC GEM on DOS, macOS, the Amiga and Windows: see below)
 
@@ -40,7 +40,7 @@ it says so in an alert and quits, instead of crashing. EdWord's work is in
 whole numbers, so the gain is in the faster instructions rather than the
 FPU.
 
-## New in 3.4.0
+## New in 3.4
 
 - **STREX scripting.** The full Atari versions (not EdWord Lite, not PC
   GEM) have a STREX port, `EDWORD.1` (`EDWORD.2` for a second copy...).
@@ -57,6 +57,16 @@ FPU.
   `extra/strex/` (in the package: `EXTRA\STREX`) has `STREX.TXT` and
   example scripts: `HELLO`, `LETTER`, `INFO`, `CONVERT` (to `.EWR`),
   `GOTO` and `LOGO`. `rexxst.h` and `rxsdk.c` come from STREX's SDK.
+- **`TEXT` puts the whole text in at once,** laid out and drawn once
+  rather than a keystroke at a time, so long texts go in quickly; a
+  newline (`'0a'x`) in it starts a new paragraph. **`FONTSIZE n`** sets the
+  size in points for what's typed next, or for the selection (Atari and
+  Amiga).
+- **`PRINT NOW`** prints the whole document at once, without the print
+  dialog, so a script can print (with XGDOS, a numbered PDF file).
+  `PRINT NOW 150` prints at no more than 150 dpi, and `PRINT NOW LOW` at
+  the lowest (the screen's), which is much quicker. `PRINT` alone still
+  opens the dialog.
 - **Pictures from scripts** (Atari only so far): `PICTURE [name]` inserts
   one (RESULT: its number), and `PICTURESELECT n`, `PICTURESIZE w [h]`,
   `PICTUREPOS x y`, `PICTUREWRAP NONE|BOX|SHAPE`, `PICTUREINFO` and
@@ -64,6 +74,30 @@ FPU.
 - **The port is optional at run time:** without MiNT, MagiC or Geneva (or
   with a single-tasking AES, or `STREX=OFF` set) EdWord has no port and
   makes no STREX calls, so the same EDWORD.PRG runs on plain TOS.
+- Script commands go to the document the script last worked on even
+  when another program's window is in front (on MagiC `TEXT`, `PICTURE`
+  and the rest failed then).
+- **Amiga:** the picture commands in the ARexx port too.
+
+## New in 3.2.0 and 3.3.0
+
+- **Colour themes for the whole system** (Atari and PC GEM, palette
+  screens): Colour Theme's "Theme the system's menus and 3D look too"
+  gives the theme's face and edge colours to pens 8, 9 and 0, so menus,
+  dialogs and window furniture match; the pages keep a pure white pen.
+  Under MultiTOS and MagiC the pens are given back while another program
+  is in front.
+- Documents can have **their own theme on 256-colour screens** too.
+- **Colour pictures** come out in the right colours ((X)IMG palettes are
+  by pen), and are fitted to the screen between events, a slice at a
+  time, with a faster ditherer, instead of holding the screen.
+- **FCOLOUR.CPX** (`extra/cpx`, in the package `EXTRA\CPX`): a Colour
+  Setup CPX laid out like the Falcon's, with EdWord's themes in its
+  title popup.
+- **PC GEM:** XGDOS's outline fonts at any size; the theme colours GEM's
+  own 3D look, menus and alerts; a printer GEM can't open no longer takes
+  the screen driver down; EdWord's popups no longer hang.
+- The About box: "(c) 2026 Francis C Bullen - MIT licence".
 
 ## New in 3.1.0
 **PC GEM:**

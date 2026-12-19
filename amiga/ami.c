@@ -2677,6 +2677,19 @@ static long rexx_command(char *line, char *res)
     res[0] = 0;
     if (!cmd) return RC_WARN;
     for (i = 0; cmd[i]; i++) if (cmd[i] >= 'a' && cmd[i] <= 'z') cmd[i] -= 32;
+    if (!strcmp(cmd, "PRINT")) {                /* PRINT NOW: all of it, no requester */
+        char *q = p, name[80];
+        arg = rx_word(&q);
+        if (arg) {
+            for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+            if (strcmp(arg, "NOW")) return RC_ERROR;
+            if (!d) return RC_WARN;
+            if (d->view != VIEW_DOC && d->cv.dirty) apply_codes(d);
+            doc_layout(d);
+            if (!printer_name(name)) return RC_ERROR;              /* no printer */
+            return print_doc(d, NULL, 1) ? 0 : RC_ERROR;
+        }
+    }
     for (i = 0; simple[i].name; i++)
         if (!strcmp(cmd, simple[i].name)) {
             if (simple[i].needdoc && !d) return RC_WARN;
@@ -2717,10 +2730,33 @@ static long rexx_command(char *line, char *res)
         if (cmd[0] == 'N') handle_key(w, K_RETURN, 0);
         else if (cmd[0] == 'E') { long a, b; if (doc_sel(d, &a, &b)) handle_key(w, K_DEL, 0); }
         else {
+            /* the whole text in one go, laid out and drawn once ('0a'x
+             * starts a new paragraph) */
+            CELL *cs;
+            long n = 0, from, a, b;
+            int ok;
             while (*p == ' ') p++;
             if (*p == '"' || *p == '\'') arg = rx_word(&p); else arg = p;
-            for (; *arg; arg++) if ((unsigned char)*arg >= 32) handle_key(w, (unsigned char)*arg, 0);
+            cs = (CELL *)malloc((strlen(arg) + 1) * sizeof(CELL));
+            if (!cs) return RC_ERROR;
+            for (; *arg; arg++) {
+                unsigned char c = (unsigned char)*arg;
+                if (c != '\n' && c != '\t' && (c < 32 || c == 127)) continue;
+                cs[n] = d->ins;
+                cs[n++].ch = c;
+            }
+            from = doc_sel(d, &a, &b) ? a : d->cursor;
+            ok = !n || doc_type(d, cs, n);
+            free(cs);
+            if (!ok) return RC_ERROR;
+            if (n) after_edit(d, from);
         }
+        return 0;
+    }
+    if (!strcmp(cmd, "FONTSIZE")) {             /* n points: typing, or the selection */
+        arg = rx_word(&p);
+        if (!d || !arg || atoi(arg) < 4 || atoi(arg) > 120) return RC_ERROR;
+        apply_style(d, AP_SIZE, atoi(arg));
         return 0;
     }
     if (!strcmp(cmd, "GOTOPAGE")) {

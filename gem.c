@@ -610,6 +610,7 @@ DOC *doc_of(short wh)
 }
 
 static DOC *last_doc;
+static DOC *rx_doc;             /* the document a STREX command works on */
 
 /* the document that menu commands act on: the top document window, or,
  * when a tool window is on top, the document window used last */
@@ -1453,7 +1454,8 @@ void theme_done(void)
 
 void do_cmd(int cmd)
 {
-    DOC *d = top_doc();
+    /* from a script: its document, whoever's window is in front */
+    DOC *d = rx_doc ? rx_doc : top_doc();
     long a, b;
     char path[256];
 
@@ -2047,7 +2049,19 @@ static long rexx_picture(DOC *d, const char *sub, char *p, RxsResult *res)
 
 /* one command; returns an ARexx return code: 0 done, 5 not possible
  * now, 10 failed, 20 unknown */
+static long rexx_command2(void *user, char *line, RxsResult *res);
+
+/* menu commands a script gives (do_cmd) work on its document too */
 static long rexx_command(void *user, char *line, RxsResult *res)
+{
+    long r;
+    rx_doc = active_doc();
+    r = rexx_command2(user, line, res);
+    rx_doc = NULL;
+    return r;
+}
+
+static long rexx_command2(void *user, char *line, RxsResult *res)
 {
     static const struct { const char *name; int cmd; int needdoc; } simple[] = {
         { "NEW", C_NEW, 0 }, { "SAVE", C_SAVE, 1 }, { "CLOSE", C_CLOSE, 1 }, { "PRINT", C_PRINT, 1 },
@@ -2057,11 +2071,45 @@ static long rexx_command(void *user, char *line, RxsResult *res)
         { "PREVPAGE", C_PREVPAGE, 1 }, { "NEXTPAGE", C_NEXTPAGE, 1 }, { "PDF", C_PDF, 1 },
         { NULL, 0, 0 } };
     char *p = line, *cmd = rx_word(&p), *arg, buf[64];
-    DOC *d = top_doc();
+    /* the top document, or with another program in front (the ones the
+     * script drives, say) the one used last */
+    DOC *d = active_doc();
     int i;
     (void)user;
     if (!cmd) return RXS_RC_WARN;
     for (i = 0; cmd[i]; i++) if (cmd[i] >= 'a' && cmd[i] <= 'z') cmd[i] -= 32;
+    if (!strcmp(cmd, "PRINT")) {                /* PRINT NOW: all of it, no dialog */
+        char *q = p, name[80];
+        int r;
+        arg = rx_word(&q);
+        if (arg) {
+            for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+            if (strcmp(arg, "NOW")) return RXS_RC_ERROR;
+            if (!d || d->iconified) return RXS_RC_WARN;
+            if (d->view != VIEW_DOC && d->cv.dirty) apply_codes(d);
+            doc_layout(d);
+            if (!printer_name(name)) return RXS_RC_ERROR;          /* no printer */
+            {
+                /* PRINT NOW [dpi|LOW]: at most that many dots per inch for
+                 * this print (LOW: the lowest, the screen's), faster */
+                int keep = pref_prtdpi;
+                arg = rx_word(&q);
+                if (arg) {
+                    for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+                    if (!strcmp(arg, "LOW")) pref_prtdpi = 1;
+                    else {
+                        char *e;
+                        long v = strtol(arg, &e, 10);
+                        if (*e || v < 0 || v > 2400) return RXS_RC_ERROR;
+                        pref_prtdpi = (int)v;
+                    }
+                }
+                r = print_doc(d, NULL, 1, 1);   /* with XGDOS: a numbered PDF file */
+                pref_prtdpi = keep;
+            }
+            return r > 0 ? 0 : r < 0 ? RXS_RC_WARN : RXS_RC_ERROR;   /* -1: cancelled */
+        }
+    }
     for (i = 0; simple[i].name; i++)
         if (!strcmp(cmd, simple[i].name)) {
             if (simple[i].needdoc && !d) return RXS_RC_WARN;
@@ -2100,11 +2148,33 @@ static long rexx_command(void *user, char *line, RxsResult *res)
         if (cmd[0] == 'N') win_key(d, 0, 0x1C0D);                       /* Return */
         else if (cmd[0] == 'E') { long a, b; if (doc_sel(d, &a, &b)) win_key(d, 0, 0x537F); }  /* Delete */
         else {
+            /* the whole text in one go, laid out and drawn once ('0a'x
+             * starts a new paragraph) */
+            CELL *cs;
+            long n = 0, from, a, b;
+            int ok;
             while (*p == ' ') p++;
             if (*p == '"' || *p == '\'') arg = rx_word(&p); else arg = p;
-            for (; *arg; arg++)
-                if ((unsigned char)*arg >= 32 && *arg != 127) win_key(d, 0, (short)(unsigned char)*arg);
+            cs = (CELL *)malloc((strlen(arg) + 1) * sizeof(CELL));
+            if (!cs) return RXS_RC_ERROR;
+            for (; *arg; arg++) {
+                unsigned char c = (unsigned char)*arg;
+                if (c != '\n' && c != '\t' && (c < 32 || c == 127)) continue;
+                cs[n] = d->ins;
+                cs[n++].ch = c;
+            }
+            from = doc_sel(d, &a, &b) ? a : d->cursor;
+            ok = !n || doc_type(d, cs, n);
+            free(cs);
+            if (!ok) return RXS_RC_ERROR;
+            if (n) after_edit(d, from);
         }
+        return 0;
+    }
+    if (!strcmp(cmd, "FONTSIZE")) {             /* n points: typing, or the selection */
+        arg = rx_word(&p);
+        if (!d || d->iconified || !arg || atoi(arg) < 4 || atoi(arg) > 120) return RXS_RC_ERROR;
+        apply_style(d, AP_SIZE, atoi(arg));
         return 0;
     }
     if (!strcmp(cmd, "GOTOPAGE")) {
