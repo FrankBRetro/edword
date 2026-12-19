@@ -10,7 +10,7 @@
 #include "lang.h"
 
 #ifndef ED_VERSION
-#define ED_VERSION "3.3.0"   /* one more on every commit */
+#define ED_VERSION "3.4.0"   /* one more on every commit */
 #endif
 #ifndef ED_ABOUT
 #define ED_ABOUT ""
@@ -427,6 +427,7 @@ int   obj_key(DOC *d, short ks, short key);
 void  cmd_picture(DOC *d);
 int   picture_insert(DOC *d, const char *path);
 int   picture_add(DOC *d, const char *path);    /* no redrawing: its object, or -1 */
+void  obj_changed(DOC *d);                      /* after changing d->a.objs[] */
 void  cmd_drawing(DOC *d);
 void  obj_props(DOC *d);
 void  obj_delete(DOC *d);

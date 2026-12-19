@@ -19,6 +19,8 @@
 #   DIST/TEST/          EDWTEST.PRG, the test build (see README.TXT)
 #   DIST/EXTRA/CPX/     FCOLOUR.CPX, a Colour Setup CPX with EdWord's themes
 #                       for the whole system, and FCOLOUR.TXT
+#   DIST/EXTRA/STREX/   STREX.TXT, EdWord's STREX (ARexx-style) commands, and
+#                       example scripts
 #   DIST/README.TXT     the same in short
 set -e
 cd "$(dirname "$0")/.."
@@ -38,6 +40,8 @@ mkdir -p DIST/TEST
 cp EDWTEST.PRG DIST/TEST/
 mkdir -p DIST/EXTRA/CPX
 cp extra/cpx/FCOLOUR.CPX extra/cpx/FCOLOUR.TXT DIST/EXTRA/CPX/
+mkdir -p DIST/EXTRA/STREX
+cp extra/strex/STREX.TXT extra/strex/*.REX DIST/EXTRA/STREX/
 n=1
 for lang in DE ES IT FR CS; do
     d=DIST/LANG/$lang
@@ -71,7 +75,10 @@ printf '%s\r\n' "EdWord $ver for Atari compatible computers" "" \
   "            did is in EDWORD\\EDTEST.LOG; the last line says DONE." \
   "EXTRA\\CPX   FCOLOUR.CPX: Colour Setup for the Control Panel, with" \
   "            EdWord's themes for the whole system's menus and 3D look." \
-  "            Copy it to your CPX folder; FCOLOUR.TXT tells you more." > DIST/README.TXT
+  "            Copy it to your CPX folder; FCOLOUR.TXT tells you more." \
+  "EXTRA\\STREX STREX scripting (ARexx for the Atari): EdWord's commands" \
+  "            in STREX.TXT, and example scripts to run with RX. Needs" \
+  "            STREX's REXXD under MultiTOS, XaAES or MagiC; not in Lite." > DIST/README.TXT
 chmod -R u+w DIST
 zip=EDWORD-$ver.zip
 rm -f EDWORD-*.zip

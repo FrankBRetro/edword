@@ -40,6 +40,31 @@ it says so in an alert and quits, instead of crashing. EdWord's work is in
 whole numbers, so the gain is in the faster instructions rather than the
 FPU.
 
+## New in 3.4.0
+
+- **STREX scripting.** The full Atari versions (not EdWord Lite, not PC
+  GEM) have a STREX port, `EDWORD.1` (`EDWORD.2` for a second copy...).
+  STREX is an ARexx-style language for the Atari, and the commands are the
+  Amiga version's ARexx commands: `NEW`, `OPEN [name]`, `SAVE`,
+  `SAVEAS [name]`, `CLOSE`, `PRINT`, `QUIT [FORCE]`, `CUT`, `COPY`, `PASTE`,
+  `ERASE`, `UNDO`, `REDO`, `SELECTALL`, `FIND`, `FINDNEXT`, `HELP`,
+  `ABOUT`, `ACTIVATE`, `DEACTIVATE`, `TEXT text`, `NEWLINE`,
+  `GOTOPAGE n`, `PREVPAGE`, `NEXTPAGE`, `PDF`, and `FILENAME`, `VERSION`
+  and `PUBSCREEN` with results. Return codes are ARexx's (0, 5, 10, 20).
+  On the Atari `HELP` returns 5 (no online help), `PUBSCREEN` returns an
+  empty string, and `ACTIVATE`/`DEACTIVATE` move EdWord's window. It needs
+  STREX's `REXXD.PRG` running under MultiTOS, XaAES, MagiC or Geneva.
+  `extra/strex/` (in the package: `EXTRA\STREX`) has `STREX.TXT` and
+  example scripts: `HELLO`, `LETTER`, `INFO`, `CONVERT` (to `.EWR`),
+  `GOTO` and `LOGO`. `rexxst.h` and `rxsdk.c` come from STREX's SDK.
+- **Pictures from scripts** (Atari only so far): `PICTURE [name]` inserts
+  one (RESULT: its number), and `PICTURESELECT n`, `PICTURESIZE w [h]`,
+  `PICTUREPOS x y`, `PICTUREWRAP NONE|BOX|SHAPE`, `PICTUREINFO` and
+  `PICTUREDELETE` work on the selected one, in millimetres.
+- **The port is optional at run time:** without MiNT, MagiC or Geneva (or
+  with a single-tasking AES, or `STREX=OFF` set) EdWord has no port and
+  makes no STREX calls, so the same EDWORD.PRG runs on plain TOS.
+
 ## New in 3.1.0
 **PC GEM:**
 - **Colour pictures on 16 and 256 colour screens** (the FreeGEM VGA and

@@ -111,6 +111,11 @@ GEMOBJ  = gem.o gemwin.o gemdlg.o gemrsc.o gemrend.o gemtheme.o gemtool.o gemtwi
 ifdef LITE
 CORE    := $(filter-out md.o chart.o,$(CORE))
 endif
+# STREX scripting (the EDWORD.1 port; rexxst.h and rxsdk.c come from STREX):
+# the full versions only
+ifndef LITE
+GEMOBJ  += rxsdk.o
+endif
 OBJS    = $(addprefix $(OBJDIR)/,$(GEMOBJ) $(CORE))
 
 # "make" alone builds every processor's version and DIST; a build for one
@@ -136,6 +141,7 @@ lang.c lang.h: lang/strings.txt tools/mklang.py
 	$(PYTHON) tools/mklang.py lang/strings.txt lang.h lang.c
 
 $(addprefix $(OBJDIR)/,$(GEMOBJ)): lang.h gemui.h edrsc.h
+$(OBJDIR)/gem.o $(OBJDIR)/rxsdk.o: rexxst.h
 
 # the resource files, one per language, and their object numbers
 RSCS    = EDWORD.RSC EDWORDDE.RSC EDWORDES.RSC EDWORDIT.RSC EDWORDFR.RSC EDWORDCS.RSC

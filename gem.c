@@ -17,6 +17,11 @@
 #include <time.h>
 #include "gemui.h"
 #include "edrsc.h"
+/* STREX scripting: the full Atari versions (not Lite, not PC GEM) */
+#if !defined(EDLITE) && !defined(PCGEM)
+#define EDSTREX 1
+#include "rexxst.h"
+#endif
 
 short vhandle, phys_handle, wchar, hchar, wbox, hbox, scr_w, scr_h, npens, sys_asc;
 GRECT desk;
@@ -1899,9 +1904,242 @@ void av_init(void) {}
 void av_exit(void) {}
 #endif
 
+/* ================================================================= */
+/*  STREX                                                             */
+/* ================================================================= */
+
+/* The STREX port (STREX is the Atari's ARexx), EDWORD.1 (EDWORD.2 for a
+ * second EdWord...), with the same commands as the Amiga version's ARexx
+ * port: those the Amiga style guide lists for every program and a few
+ * of EdWord's own.  Each goes the way the menu or the keyboard would, so
+ * undo, layout and redrawing all happen as usual.  REXXD (STREX's
+ * resident process) hands out the name; without it there is no port.
+ * The full versions only: not EdWord Lite, nor PC GEM. */
+#ifdef EDSTREX
+static RxsPort *rx_port;
+
+/* the next word (or "quoted words") of *p, NUL ended in place */
+static char *rx_word(char **p)
+{
+    char *s = *p, *w;
+    while (*s == ' ' || *s == '\t') s++;
+    if (!*s) { *p = s; return NULL; }
+    if (*s == '"' || *s == '\'') {
+        char q = *s++;
+        w = s;
+        while (*s && *s != q) s++;
+    } else {
+        w = s;
+        while (*s && *s != ' ' && *s != '\t') s++;
+    }
+    if (*s) *s++ = 0;
+    *p = s;
+    return w;
+}
+
+/* "12.5" (or "12,5") millimetres in twips; -1 if it isn't one */
+static long rx_mm(const char *s)
+{
+    long v = 0, f = 0, div = 1;
+    int any = 0;
+    if (!s) return -1;
+    while (*s >= '0' && *s <= '9') { v = v * 10 + (*s++ - '0'); any = 1; if (v > 2000) return -1; }
+    if (*s == '.' || *s == ',') {
+        s++;
+        while (*s >= '0' && *s <= '9') {
+            if (div < 100) { f = f * 10 + (*s - '0'); div *= 10; }
+            s++;
+            any = 1;
+        }
+    }
+    if (*s || !any) return -1;
+    return ((v * div + f) * 14400L / 254 + div / 2) / div;     /* 1440 twips an inch */
+}
+
+/* twips as millimetres with one decimal */
+static char *rx_tw2mm(long tw, char *out)
+{
+    long t = (tw * 254L + 720) / 1440;          /* tenths of a millimetre */
+    sprintf(out, "%ld.%ld", t / 10, t % 10);
+    return out;
+}
+
+/* PICTURE..., the pictures (and drawings) of the active document: the
+ * selected one, sizes and places in millimetres from the page's top left
+ * corner */
+static long rexx_picture(DOC *d, const char *sub, char *p, RxsResult *res)
+{
+    static const char *const wraps[] = { "NONE", "BOX", "SHAPE" };
+    char buf[96], m[5][16], *arg;
+    long pw = (long)PS(d).w * TWIPS, ph = (long)PS(d).h * TWIPS, w, h, x, y;
+    OBJ *o;
+    int i;
+    if (!*sub) {                                /* PICTURE [name]: insert */
+        int before = d->a.nobj;
+        if (d->iconified) return RXS_RC_WARN;
+        if (d->a.nobj >= MAX_OBJS || d->nimg >= MAX_IMGS) return RXS_RC_WARN;
+        arg = rx_word(&p);
+        if (!arg) cmd_picture(d);               /* the file selector */
+        else {
+            if (Fattrib(arg, 0, 0) < 0) return RXS_RC_ERROR;
+            if (!picture_insert(d, arg)) return RXS_RC_ERROR;
+        }
+        if (d->a.nobj == before) return RXS_RC_WARN;    /* cancelled */
+        sprintf(buf, "%d", d->selobj + 1);
+        rxs_set_result(res, buf, -1);
+        return 0;
+    }
+    if (!strcmp(sub, "SELECT")) {
+        arg = rx_word(&p);
+        if (!arg || atoi(arg) < 0 || atoi(arg) > d->a.nobj) return RXS_RC_ERROR;
+        obj_select(d, atoi(arg) - 1);           /* 0: none */
+        return 0;
+    }
+    if (d->selobj < 0 || d->selobj >= d->a.nobj) return RXS_RC_WARN;    /* none selected */
+    o = &d->a.objs[d->selobj];
+    if (!strcmp(sub, "SIZE")) {                 /* w [h]: without h, in proportion */
+        w = rx_mm(rx_word(&p));
+        arg = rx_word(&p);
+        h = arg ? rx_mm(arg) : (o->w > 0 ? o->h * w / o->w : w);
+        if (w <= 0 || h <= 0) return RXS_RC_ERROR;
+        if (!arg && w > pw) { h = h * pw / w; w = pw; }
+        if (!arg && h > ph) { w = w * ph / h; h = ph; }
+        if (w > pw) w = pw;
+        if (h > ph) h = ph;
+        if (w < 6 * TWIPS) w = 6 * TWIPS;
+        if (h < 6 * TWIPS) h = 6 * TWIPS;
+        o->w = w;
+        o->h = h;
+        if (o->x + w > pw) o->x = pw - w;
+        if (o->y + h > ph) o->y = ph - h;
+        obj_changed(d);
+        return 0;
+    }
+    if (!strcmp(sub, "POS")) {                  /* x y on its page */
+        x = rx_mm(rx_word(&p));
+        y = rx_mm(rx_word(&p));
+        if (x < 0 || y < 0) return RXS_RC_ERROR;
+        o->x = x + o->w > pw ? pw - o->w : x;
+        o->y = y + o->h > ph ? ph - o->h : y;
+        obj_changed(d);
+        return 0;
+    }
+    if (!strcmp(sub, "WRAP")) {
+        arg = rx_word(&p);
+        if (!arg) return RXS_RC_ERROR;
+        for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+        for (i = 0; i < 3 && strcmp(arg, wraps[i]); i++) ;
+        if (i == 3) return RXS_RC_ERROR;
+        o->wrap = (short)(i == 0 ? WR_NONE : i == 1 ? WR_BOX : WR_SHAPE);
+        obj_changed(d);
+        return 0;
+    }
+    if (!strcmp(sub, "INFO")) {                 /* "page x y w h wrap" */
+        sprintf(buf, "%d %s %s %s %s %s", o->page + 1, rx_tw2mm(o->x, m[0]), rx_tw2mm(o->y, m[1]),
+                rx_tw2mm(o->w, m[2]), rx_tw2mm(o->h, m[3]),
+                o->wrap == WR_NONE ? "NONE" : o->wrap == WR_SHAPE ? "SHAPE" : "BOX");
+        rxs_set_result(res, buf, -1);
+        return 0;
+    }
+    if (!strcmp(sub, "DELETE")) { obj_delete(d); return 0; }
+    return RXS_RC_FATAL;
+}
+
+/* one command; returns an ARexx return code: 0 done, 5 not possible
+ * now, 10 failed, 20 unknown */
+static long rexx_command(void *user, char *line, RxsResult *res)
+{
+    static const struct { const char *name; int cmd; int needdoc; } simple[] = {
+        { "NEW", C_NEW, 0 }, { "SAVE", C_SAVE, 1 }, { "CLOSE", C_CLOSE, 1 }, { "PRINT", C_PRINT, 1 },
+        { "CUT", C_CUT, 1 }, { "COPY", C_COPY, 1 }, { "PASTE", C_PASTE, 1 }, { "UNDO", C_UNDO, 1 },
+        { "REDO", C_REDO, 1 }, { "SELECTALL", C_SELALL, 1 }, { "FIND", C_FIND, 1 },
+        { "FINDNEXT", C_FINDNEXT, 1 }, { "ABOUT", C_ABOUT, 0 },
+        { "PREVPAGE", C_PREVPAGE, 1 }, { "NEXTPAGE", C_NEXTPAGE, 1 }, { "PDF", C_PDF, 1 },
+        { NULL, 0, 0 } };
+    char *p = line, *cmd = rx_word(&p), *arg, buf[64];
+    DOC *d = top_doc();
+    int i;
+    (void)user;
+    if (!cmd) return RXS_RC_WARN;
+    for (i = 0; cmd[i]; i++) if (cmd[i] >= 'a' && cmd[i] <= 'z') cmd[i] -= 32;
+    for (i = 0; simple[i].name; i++)
+        if (!strcmp(cmd, simple[i].name)) {
+            if (simple[i].needdoc && !d) return RXS_RC_WARN;
+            do_cmd(simple[i].cmd);
+            return 0;
+        }
+    if (!strcmp(cmd, "HELP")) return RXS_RC_WARN;      /* no on-line help on the Atari */
+    if (!strcmp(cmd, "OPEN")) {
+        arg = rx_word(&p);
+        if (!arg) { do_cmd(C_OPEN); return 0; }
+        if (Fattrib(arg, 0, 0) < 0) return RXS_RC_ERROR;
+        open_path(arg, ends_with(arg, ".TXT") || ends_with(arg, ".ASC"));
+        return 0;
+    }
+    if (!strcmp(cmd, "SAVEAS")) {
+        if (!d) return RXS_RC_WARN;
+        arg = rx_word(&p);
+        if (d->view != VIEW_DOC && d->cv.dirty) apply_codes(d);
+        if (!arg) return cmd_save(d, 1) ? 0 : RXS_RC_WARN;
+        strncpy(d->path, arg, sizeof d->path - 1);
+        d->path[sizeof d->path - 1] = 0;
+        base_name(d, d->path);
+        d->slotdoc = 0;                         /* the document itself, not the slots */
+        return cmd_save(d, 0) ? 0 : RXS_RC_ERROR;
+    }
+    if (!strcmp(cmd, "QUIT")) {
+        arg = rx_word(&p);
+        if (arg) for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+        if (arg && !strcmp(arg, "FORCE"))
+            for (i = 0; i < MAX_DOCS; i++) if (DOC_USED(i)) { docs[i]->dirty = 0; docs[i]->cv.dirty = 0; }
+        cmd_quit();
+        return quit_now ? 0 : RXS_RC_WARN;
+    }
+    if (!strcmp(cmd, "TEXT") || !strcmp(cmd, "NEWLINE") || !strcmp(cmd, "ERASE")) {
+        if (!d || d->iconified) return RXS_RC_WARN;
+        if (cmd[0] == 'N') win_key(d, 0, 0x1C0D);                       /* Return */
+        else if (cmd[0] == 'E') { long a, b; if (doc_sel(d, &a, &b)) win_key(d, 0, 0x537F); }  /* Delete */
+        else {
+            while (*p == ' ') p++;
+            if (*p == '"' || *p == '\'') arg = rx_word(&p); else arg = p;
+            for (; *arg; arg++)
+                if ((unsigned char)*arg >= 32 && *arg != 127) win_key(d, 0, (short)(unsigned char)*arg);
+        }
+        return 0;
+    }
+    if (!strcmp(cmd, "GOTOPAGE")) {
+        arg = rx_word(&p);
+        if (!d || !arg || atoi(arg) < 1) return RXS_RC_ERROR;
+        goto_page(d, atoi(arg) - 1);
+        return 0;
+    }
+    if (!strcmp(cmd, "ACTIVATE")) {
+        if (d) {
+            if (d->iconified) uniconify(d, NULL);
+            wind_set(d->wh, WF_TOP, 0, 0, 0, 0);
+            update_menu(d);
+            update_winmenu();
+        }
+        return 0;
+    }
+    if (!strcmp(cmd, "DEACTIVATE")) { if (d) send_to_back(d); return 0; }
+    if (!strcmp(cmd, "FILENAME")) { if (!d) return RXS_RC_WARN; rxs_set_result(res, d->path, -1); return 0; }
+    if (!strcmp(cmd, "VERSION")) { sprintf(buf, "EdWord %s", ED_VERSION); rxs_set_result(res, buf, -1); return 0; }
+    if (!strcmp(cmd, "PUBSCREEN")) { rxs_set_result(res, "", 0); return 0; }  /* the Atari has no public screens */
+    if (!strncmp(cmd, "PICTURE", 7)) {
+        if (!d) return RXS_RC_WARN;
+        return rexx_picture(d, cmd + 7, p, res);
+    }
+    return RXS_RC_FATAL;
+}
+#endif
+
 void handle_msg(short *msg)
 {
     DOC *d;
+#ifdef EDSTREX
+    if (rxs_message(rx_port, msg)) return;     /* first: msg[3] isn't a window */
+#endif
     switch (msg[0]) {
 #ifndef PCGEM
     case VA_START: {
@@ -1970,6 +2208,9 @@ void pump_redraws(void)
         ev = evnt_multi(MU_MESAG | MU_TIMER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                         msg, 0L, &mx, &my, &mb, &ks, &key, &br);
         if (!(ev & MU_MESAG)) break;
+#ifdef EDSTREX
+        if (rxs_message_later(rx_port, msg)) continue;     /* run when the job is done */
+#endif
         if (msg[0] == MN_SELECTED) { menu_tnormal(mtree, msg[3], 1); continue; }
         if (gauge_msg(msg)) continue;
         if (pump_defer && msg[0] == WM_REDRAW && doc_of(msg[3])) {
@@ -2312,6 +2553,9 @@ int main(int argc, char *argv[])
     if (pref_live) spell_ensure(1);
     if (!top_doc() && !demo_on) cmd_new();
     av_init();                  /* the desktop: files dropped on our windows */
+#ifdef EDSTREX
+    rx_port = rxs_open("EDWORD", ap_id, rexx_command, NULL);   /* EDWORD.1, from REXXD */
+#endif
     slots_clear();              /* the clipboard's slots last while EdWord runs */
     edlog("first window open, entering the event loop");
 
@@ -2329,6 +2573,9 @@ int main(int argc, char *argv[])
         if (bl >= 0) { timer = 1; if (bl < tmo) tmo = bl; }
         if (bgprint_active()) { timer = 1; tmo = 10; }       /* printing in the background */
         if (pictures_busy()) { timer = 1; tmo = 0; }         /* a colour picture being fitted */
+#ifdef EDSTREX
+        if (rxs_pending(rx_port)) { timer = 1; tmo = 0; }    /* script commands kept while busy */
+#endif
         /* (0x102, 3, 0: either button pressed, with double clicks) */
         ev = evnt_multi(MU_MESAG | MU_KEYBD | MU_BUTTON | (timer ? MU_TIMER : 0), 0x102, 3, 0,
                         0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -2336,6 +2583,9 @@ int main(int argc, char *argv[])
         if (ev & (MU_MESAG | MU_KEYBD | MU_BUTTON)) { blink_wake(); last_input = clock(); }
         if (ev & MU_MESAG) handle_msg(msg);
         if (ev & MU_KEYBD) handle_key(ks, key);
+#ifdef EDSTREX
+        rxs_idle(rx_port);
+#endif
         pictures_work();                        /* colour pictures fitted outside a redraw */
         {   /* a palette screen: the top document's colour theme in the pens */
             DOC *t = top_doc();
@@ -2359,6 +2609,10 @@ int main(int argc, char *argv[])
     }
 
     edlog("quitting");
+#ifdef EDSTREX
+    rxs_close(rx_port);         /* first: scripts get their last answers */
+    rx_port = NULL;
+#endif
     bgprint_finish();
     slots_clear();
     av_exit();

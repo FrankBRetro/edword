@@ -97,6 +97,13 @@ static void obj_moved(DOC *d)
     doc_changed(d);
 }
 
+/* an object changed from outside (a STREX script): laid out, redrawn and
+ * undoable as a drag would be */
+void obj_changed(DOC *d)
+{
+    obj_moved(d);
+}
+
 /* which corner handle (0-3: tl tr bl br) is under the point, or -1 */
 static int handle_at(DOC *d, GRECT *tp, short mx, short my)
 {

@@ -1,0 +1,138 @@
+EdWord and STREX
+================
+
+STREX is an ARexx-style scripting language for Atari computers.  The
+full versions of EdWord (EDWORD.PRG for every processor, and the test
+build) have a STREX port, so scripts can drive EdWord the way ARexx
+drives the Amiga version: the commands are the same as the Amiga's.
+EdWord Lite has no port.
+
+What you need
+-------------
+
+- A multitasking system: MiNT with MultiTOS or XaAES, MagiC or Geneva.
+  On plain TOS EdWord runs as before, without a port (and STREX=OFF in
+  the environment turns the port off anywhere).
+- STREX: RX.TTP (or RX030.TTP) to run scripts, and REXXD.PRG, the
+  resident process that finds ports.  Start REXXD.PRG at boot, before
+  or after EdWord: EdWord registers as soon as REXXD is there.
+- Scripts are looked for in the current folder and along REXXPATH
+  (C:\REXX by default), with or without .REX at the end of the name.
+
+The port
+--------
+
+EdWord's port is EDWORD.1.  A second copy of EdWord gets EDWORD.2, and
+so on.  From a script:
+
+    address 'EDWORD.1'
+    'NEW'
+    'TEXT Hello'
+
+or in one line from a shell:
+
+    RX -e "address 'EDWORD.1'; 'NEW'; 'TEXT Hello'; 'NEWLINE'"
+
+Each command does what its menu item or key would, so it can be undone
+and the document is laid out and redrawn as usual.  Commands always work
+on the active (top) document.  If EdWord is busy (laying out, printing
+in the background, or showing a dialog), commands wait their turn.
+
+Return codes (RC)
+-----------------
+
+    0    done
+    5    not possible now: no document open, or the window iconified
+   10    failed: a file that isn't there, a page that doesn't exist,
+         a document that could not be saved
+   20    not a command EdWord knows
+
+With OPTIONS RESULTS, the commands that return something leave it in
+RESULT.  A script that addresses EdWord when it (or REXXD) isn't
+running stops with error 13, "Host environment not found"; SIGNAL ON
+SYNTAX catches it (see INFO.REX).
+
+Commands
+--------
+
+The commands every program has (as the Amiga style guide lists them):
+
+    NEW                 a new document
+    OPEN [name]         opens a document; without a name, the file
+                        selector.  RTF, 1st Word Plus and text files
+                        (.TXT and .ASC open as text)
+    SAVE                saves the active document
+    SAVEAS [name]       saves it under a new name; without a name, the
+                        file selector
+    CLOSE               closes its window (asks to save if it changed)
+    PRINT               prints it (the print dialog)
+    QUIT [FORCE]        quits; FORCE quits without asking to save
+    CUT, COPY, PASTE    the clipboard
+    ERASE               deletes the selection
+    UNDO, REDO
+    SELECTALL
+    FIND, FINDNEXT      Find and Replace; the next match
+    HELP                returns 5: the Atari version has no online help
+                        (the manual is MANUALEN.PDF)
+    ABOUT               the About box
+    ACTIVATE            the active document's window to the front
+                        (opened again if it was iconified)
+    DEACTIVATE          the active document's window to the back
+
+EdWord's own:
+
+    TEXT text           types the text at the cursor, as if typed on
+                        the keyboard.  The rest of the line is the text;
+                        put it in quotes to keep leading spaces
+    NEWLINE             a new paragraph (Return)
+    GOTOPAGE n          moves to page n
+    PREVPAGE, NEXTPAGE  the previous or next page
+    PDF                 exports the active document as PDF (the PDF
+                        dialog)
+    FILENAME            RESULT: the active document's file name ("" if
+                        it has never been saved)
+    VERSION             RESULT: "EdWord 3.4.0"
+    PUBSCREEN           RESULT: "" (Amiga public screens have no Atari
+                        equivalent; there for scripts written for both)
+
+Pictures (Atari only for now).  Sizes and places are in millimetres,
+with decimals if wanted (12.5), measured from the page's top left
+corner.  Apart from PICTURE and PICTURESELECT they work on the selected
+picture (or drawing): the one just inserted, or chosen with
+PICTURESELECT; with none selected they return 5.
+
+    PICTURE [name]      inserts a picture (GEM IMG, PNG, IFF ILBM/PBM)
+                        under the cursor's line, as Insert > Picture
+                        does, and selects it; without a name, the file
+                        selector.  RESULT: its number
+    PICTURESELECT n     selects picture (or drawing) n, numbered in the
+                        order they were added; 0 selects none
+    PICTURESIZE w [h]   its size; without h the height follows the
+                        width, keeping its proportions
+    PICTUREPOS x y      moves it on its page
+    PICTUREWRAP mode    how the text flows: NONE (over it), BOX (round
+                        its box) or SHAPE (round its outline)
+    PICTUREINFO         RESULT: "page x y width height wrap", e.g.
+                        "1 90.0 40.0 30.0 22.5 BOX"
+    PICTUREDELETE       deletes it
+
+Each change can be undone like a drag with the mouse.
+
+Differences from the Amiga version: HELP returns 5, PUBSCREEN returns an
+empty string, and ACTIVATE and DEACTIVATE move EdWord's window, as the
+Atari has no screens to move.  Port names are at most 10 characters.
+
+The example scripts
+-------------------
+
+    HELLO.REX     a new document with two lines of text
+    LETTER.REX    starts a letter: the date and "Dear ...": RX LETTER Mrs Smith
+    INFO.REX      EdWord's version and the active document's name, and
+                  what happens when EdWord isn't running
+    CONVERT.REX   converts RTF, 1st Word Plus or text files to .EWR
+                  files: RX CONVERT C:\OLD\NOTES.RTF C:\OLD\LIST.TXT
+    GOTO.REX      to a page of the active document: RX GOTO 3
+    LOGO.REX      a picture in the page's top right corner, 30 mm wide,
+                  text flowing round it: RX LOGO C:\PICS\LOGO.IMG
+
+Copy them to C:\REXX (or anywhere on REXXPATH) and run them with RX.
