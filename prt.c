@@ -29,6 +29,16 @@ typedef unsigned int U32;
 typedef unsigned long U32;
 #endif
 
+/* four zero bytes from an even address: one long read on the 68000 (which
+ * only needs even addresses); elsewhere through memcpy, as a long there
+ * may have to be on a multiple of 4 */
+#if defined(__m68k__) || defined(__mc68000__)
+#define ZERO4(p) (*(const U32 *)(p) == 0)
+#else
+static int zero4(const unsigned char *p) { U32 v; memcpy(&v, p, 4); return v == 0; }
+#define ZERO4(p) zero4(p)
+#endif
+
 /* set printer pixels x0 .. x1-1 of a row */
 static void set_span(unsigned char *t, long x0, long x1)
 {
@@ -79,7 +89,7 @@ static int expand_row(const unsigned char *s, long sw, const long *dlo, long pw,
         int p;
         if (a < 0) {                                /* white: skip it a long at a time */
             if ((i & 1) && !s[i]) i++;              /* longs at even addresses only (68000) */
-            if (!(i & 1)) while (i + 4 <= nb && *(const U32 *)(s + i) == 0) i += 4;
+            if (!(i & 1)) while (i + 4 <= nb && ZERO4(s + i)) i += 4;
             while (i < nb && !s[i]) i++;
             if (i >= nb) break;
         }
@@ -169,7 +179,7 @@ static int bytemap_row(const BYTEMAP *m, const unsigned char *s, unsigned char *
         U32 w;
         long b;
         if ((i & 1) && !s[i]) i++;
-        if (!(i & 1)) while (i + 4 <= nb && *(const U32 *)(s + i) == 0) i += 4;
+        if (!(i & 1)) while (i + 4 <= nb && ZERO4(s + i)) i += 4;
         if (i >= nb) break;
         v = s[i];
         if (!v) { i++; continue; }

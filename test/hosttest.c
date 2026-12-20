@@ -598,8 +598,18 @@ int main(int argc, char **argv)
         {
             IMG im;
             CHECK(img_load(path, &im), "XIMG with two planes");
-            /* index 1 (black) at x 0-3, 3 (grey) at 4-7, 2 (red) at 8-11, 0 (white) at 12-15 */
-            CHECK(px(&im, 0, 0) && px(&im, 1, 1) && !px(&im, 13, 0) && !px(&im, 14, 2), "palette colours become black and white");
+            /* An XIMG palette is listed by VDI pen, and pen 1 (black) is the
+             * highest pixel value: value 1 is pen 2 (red) at x 0-3, 3 is pen 1
+             * (black) at 4-7, 2 is pen 3 (grey) at 8-11, 0 is pen 0 (white)
+             * at 12-15. In black and white the colours are dithered, so each
+             * block is checked by how much of it is ink. */
+            {
+                int ink[4] = { 0, 0, 0, 0 }, x, y;
+                for (y = 0; y < im.h; y++) for (x = 0; x < 16; x++) ink[x / 4] += px(&im, x, y);
+                printf("  ink of 16: red %d, black %d, grey %d, white %d\n", ink[0], ink[1], ink[2], ink[3]);
+                CHECK(ink[1] == 16 && ink[3] == 0 && ink[0] > 8 && ink[2] >= 4 && ink[2] <= 12,
+                      "palette colours become black and white");
+            }
             img_free(&im);
         }
         sprintf(path, "%s/objects.rtf", argv[2]);
