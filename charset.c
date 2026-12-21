@@ -146,6 +146,17 @@ static const char base_lat[] =
     "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiJjJjKkkLlLlLlL"
     "lLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
 
+/* a Unicode character in Windows code page 1252 (the PDF's WinAnsi):
+ * itself, a plain letter for one with an accent 1252 lacks, else '?' */
+unsigned char uni_to_1252(long u)
+{
+    int i;
+    if (u < 0x80 || (u >= 0xA0 && u <= 0xFF)) return (unsigned char)u;
+    for (i = 0; i < 32; i++) if (w1252[i] == u) return (unsigned char)(0x80 + i);
+    if (u >= 0xC0 && u <= 0x17F) return (unsigned char)base_lat[u - 0xC0];
+    return '?';
+}
+
 /* Unicode code point (from RTF \uN, UTF-8 or UTF-16) -> ST: the same
  * character if the ST has it, else something close, else '?' */
 unsigned char uni_to_st(long u)

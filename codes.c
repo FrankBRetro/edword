@@ -155,6 +155,11 @@ int codes_build(DOC *d)
             prev = *p;
             firstpara = 0;
         }
+        if (IS_ANCHOR(c)) {
+            sprintf(tmp, "[Picture %d]", ANCHOR_ID(c));
+            put(cv, tmp);
+            continue;
+        }
         if (!ISEND(c->ch)) {
             if (!have || c->font != cur.font) {
                 sprintf(tmp, "[Font %.32s]", c->font < nfonts ? fonts[c->font].name : "?");
@@ -221,8 +226,8 @@ static int find_font(const char *s, int n)
     return -1;
 }
 
-enum { R_NONE, R_OK, R_TAB, R_PAGE, R_CELL, R_COLUMN, R_MARK };
-static int mark_no;
+enum { R_NONE, R_OK, R_TAB, R_PAGE, R_CELL, R_COLUMN, R_MARK, R_ANCHOR };
+static int mark_no, anchor_id;
 
 /* a [Table ...] code: column widths and "Border" */
 static int table_code(DOC *d, PARA *pst, const char *arg, int an)
@@ -335,6 +340,12 @@ static int do_code(DOC *d, CELL *st, PARA *pst, const char *s, int n)
         pst->toc = (unsigned char)v;
         return R_OK;
     }
+    if (ieq(s, "Picture", wn)) {                /* a picture that moves with the text */
+        int v = atoi(arg);
+        if (v < 1 || v > MAX_AID) return R_NONE;
+        anchor_id = v;
+        return R_ANCHOR;
+    }
     if (ieq(s, "Mark", wn) && an == 1 && *arg >= '0' && *arg <= '9') {
         mark_no = (*arg - '0' + 9) % 10;          /* 1-9 then 0 */
         return R_MARK;
@@ -390,6 +401,10 @@ int codes_apply(DOC *d)
                 if (cv->cursor > p && cv->cursor <= e && newcur < 0) newcur = n;
                 if (r == R_MARK) d->bmark[mark_no] = n;
                 if (r == R_TAB) EMIT('\t');
+                if (r == R_ANCHOR) {
+                    EMIT(CH_ANCHOR);
+                    out[n - 1].color = (unsigned char)(0x80 | anchor_id);
+                }
                 if (r == R_CELL) EMIT(CH_CELL);
                 if (r == R_PAGE || r == R_COLUMN) {
                     EMIT(r == R_PAGE ? CH_PAGE : CH_COLBRK);

@@ -100,7 +100,7 @@ static int object_save(DOC *d, const OBJ *o, const char *path, int scrap)
     IMG im, *src = NULL;
     int ok;
     memset(&im, 0, sizeof im);
-    if (o->type == OB_IMG && o->img >= 0 && o->img < d->nimg) src = &d->imgs[o->img];
+    if (o->type == OB_IMG && o->img >= 0 && o->img < d->nimg && img_ready(d, o->img)) src = &d->imgs[o->img];
     else if (o->type == OB_DRAW) {
         OBJ c = *o;
         BAND b;

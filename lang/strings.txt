@@ -1976,6 +1976,27 @@ es: Resolución PDF:
 it: Risoluzione PDF:
 fr: Résolution PDF:
 cs: Rozlišení PDF:
+@S_MOVES_TEXT
+en: Moves with the text
+de: Bewegt sich mit dem Text
+es: Se mueve con el texto
+it: Si sposta con il testo
+fr: Suit le texte
+cs: Pohybuje se s textem
+@S_PDF_TEXT
+en: PDF text:
+de: PDF-Text:
+es: Texto PDF:
+it: Testo PDF:
+fr: Texte PDF:
+cs: Text PDF:
+@S_PDF_SEARCH
+en: Searchable, in standard fonts
+de: Durchsuchbar, in Standardschriften
+es: Con búsqueda, en fuentes estándar
+it: Ricercabile, in font standard
+fr: Cherchable, en polices standard
+cs: Prohledávatelný, standardní písma
 @S_SCREEN
 en: Screen
 de: Bildschirm

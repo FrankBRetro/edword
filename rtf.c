@@ -9,6 +9,7 @@
  * levels (TOC headings), tables, columns and the page set-up.
  * EdWord's own settings live in ignorable {\*\ed...} groups:
  *   {\*\edmark N} (bookmark N, 0-9, here)  {\*\edwrapcol N}  {\*\edhf0|1 ...}  {\*\edlist N}  {\*\edtoc N}
+ *   {\*\edanc N} (the marker of a picture that moves with the text: \edoaid N)
  *   {\*\edpage\edpg..\edfol..\edml..\edmr..\edmt..\edmb..\edcols..\edgap..}
  *   {\*\edobj\edot..\edop..\edox..\edoy..\edow..\edoh..\edowr..\edobr..
  *      {\*\edsh\edst..\edsf..\edsc..\edsl..\edsxa..\edsya..\edsxb..\edsyb..}
@@ -31,7 +32,7 @@
 
 #define MAXDEPTH 48
 enum { D_NORMAL, D_FONTTBL, D_COLORTBL, D_HF0, D_HF1, D_LISTTBL, D_LISTOVR,
-       D_EDPAGE, D_EDOBJ, D_EDSH, D_EDIMG, D_EDIMGNAME, D_EDIMGRGB, D_EDCHART };
+       D_EDPAGE, D_EDOBJ, D_EDSH, D_EDIMG, D_EDIMGNAME, D_EDIMGRGB, D_EDCHART, D_EDIMGLINK };
 
 typedef struct { int fnum, size, attr, skip, uc, dest, color; } RSTATE;
 typedef struct { int num, idx; } FMAP;
@@ -74,6 +75,8 @@ static SHAPE  esh;
 static short  epts[2 * MAX_FREEPTS];   /* a freehand stroke's points as read */
 static int    enpt;
 static IMG    eim;
+static char   elink[256];               /* {\*\edimglink ...}: the picture's file */
+static int    elinkw, elinkh, elinkcol;
 static long   eimpos;
 static int    eimhi, eimnib;
 static unsigned char *ergb;            /* a picture's colours, PackBits */
@@ -289,6 +292,11 @@ static void put_text(DOC *d, RSTATE *s, unsigned char ch)
         ergb[ergblen++] = (unsigned char)(eimhi * 16 + v);
         return;
     }
+    if (s->dest == D_EDIMGLINK) {
+        size_t n = strlen(elink);
+        if (n < sizeof elink - 1 && (ch > ' ' || (ch == ' ' && n))) { elink[n] = (char)ch; elink[n + 1] = 0; }
+        return;
+    }
     if (s->dest == D_EDIMGNAME) {
         size_t n = strlen(eim.name);
         if (n < sizeof eim.name - 1 && ch > ' ') { eim.name[n] = (char)ch; eim.name[n + 1] = 0; }
@@ -348,6 +356,15 @@ static int ed_control(DOC *d, RSTATE *s, const char *w, int hasp, long p)
         return 1;
     }
     if (!strcmp(w, "edmark") && hasp && p >= 0 && p < NBMARK) { d->bmark[p] = d->len; return 1; }
+    if (!strcmp(w, "edanc") && hasp && p >= 1 && p <= MAX_AID) {       /* a picture's marker */
+        int keep = s->color, ks = s->skip;
+        s->color = 0x80 | p;
+        s->skip = 0;                        /* (inside {\\* ...}) */
+        put_st(d, s, CH_ANCHOR);
+        s->color = keep;
+        s->skip = ks;
+        return 1;
+    }
     if (!strcmp(w, "edwrapcol") && hasp) { PS(d).wrapcol = (short)clampi(p, 0, 250); return 1; }
     if (!strcmp(w, "edhf") && hasp && (p == 0 || p == 1)) {
         s->dest = D_HF0 + (int)p;
@@ -380,6 +397,13 @@ static int ed_control(DOC *d, RSTATE *s, const char *w, int hasp, long p)
         s->dest = D_EDOBJ; s->skip = 0;
         memset(&eob, 0, sizeof eob);
         eob.img = -1;
+        elink[0] = 0;
+        return 1;
+    }
+    if (s->dest == D_EDIMGLINK) {
+        if (!strcmp(w, "ediw")) elinkw = clampi(p, 1, 4000);
+        else if (!strcmp(w, "edih")) elinkh = clampi(p, 1, 4000);
+        else if (!strcmp(w, "edimgcol")) elinkcol = p != 0;
         return 1;
     }
     if (s->dest == D_EDOBJ) {
@@ -395,6 +419,7 @@ static int ed_control(DOC *d, RSTATE *s, const char *w, int hasp, long p)
         else if (!strcmp(w, "edoh")) eob.h = clampi(p, 4, 4000) * (long)TWIPS;
         else if (!strcmp(w, "edowr")) eob.wrap = (short)clampi(p, 0, 2);
         else if (!strcmp(w, "edobr")) eob.border = (short)(p != 0);
+        else if (!strcmp(w, "edoaid")) eob.aid = (short)clampi(p, 0, MAX_AID);
         else if (!strcmp(w, "edsh")) {
             s->dest = D_EDSH; memset(&esh, 0, sizeof esh); esh.lw = 1; enpt = 0;
         } else if (!strcmp(w, "edimg")) {
@@ -403,6 +428,7 @@ static int ed_control(DOC *d, RSTATE *s, const char *w, int hasp, long p)
             memset(&eim, 0, sizeof eim);
             eimpos = 0; eimnib = 0;
         } else if (!strcmp(w, "edimgname")) { s->dest = D_EDIMGNAME; eim.name[0] = 0; }
+        else if (!strcmp(w, "edimglink")) { s->dest = D_EDIMGLINK; elink[0] = 0; elinkw = elinkh = elinkcol = 0; }
         else if (!strcmp(w, "edimgrgb")) { s->dest = D_EDIMGRGB; ergblen = 0; eimnib = 0; }
         return 1;
     }
@@ -466,7 +492,32 @@ static void ed_close(DOC *d, RSTATE *s)
         }
         break;
     case D_EDOBJ:
-        if (eob.type == OB_IMG) {
+        if (eob.type == OB_IMG && elink[0]) {
+            /* a picture linked to its file: read now, or (img_lazy) when drawn */
+            IMG li;
+            img_free(&eim);
+            memset(&eim, 0, sizeof eim);
+            if (!img_lazy) {
+                if (img_link(elink, &li)) eim = li;
+            } else if (elinkw && elinkh) {
+                eim.link = (char *)malloc(strlen(elink) + 1);
+                if (eim.link) {
+                    strcpy(eim.link, elink);
+                    eim.w = (short)elinkw; eim.h = (short)elinkh; eim.rb = (short)((elinkw + 7) / 8);
+                    eim.colour = (unsigned char)elinkcol;
+                }
+            }
+            if (eim.link) {
+                const char *b = strrchr(elink, '\\');
+                if (!b) b = strrchr(elink, '/');
+                strncpy(eim.name, b ? b + 1 : elink, 13);
+                eob.img = (short)doc_img_add(d, &eim);
+                if (eob.img < 0) img_free(&eim);
+                memset(&eim, 0, sizeof eim);
+            }
+            elink[0] = 0;
+            if (eob.img < 0) break;
+        } else if (eob.type == OB_IMG) {
             if (eim.bits && eim.w && eim.h) {
                 eob.img = (short)doc_img_add(d, &eim);
                 if (eob.img < 0) img_free(&eim);
@@ -811,7 +862,7 @@ static void std_pictures(FILE *f, DOC *d, long k, long next)
     for (i = 0; i < d->a.nobj; i++) {
         OBJ *o = &d->a.objs[i];
         long li, at = d->len;
-        if (o->type != OB_IMG || o->img < 0 || o->img >= d->nimg) continue;
+        if (o->type != OB_IMG || o->img < 0 || o->img >= d->nimg || !img_ready(d, o->img)) continue;
         for (li = 0; li < d->nlines; li++) {
             LINE *ln = &d->lines[li];
             if (ln->page > o->page || (ln->page == o->page && (long)(ln->py + ln->lh) * TWIPS > o->y)) { at = ln->start; break; }
@@ -902,11 +953,13 @@ static void write_objects(FILE *f, DOC *d)
     long r, c;
     for (i = 0; i < d->a.nobj; i++) {
         OBJ *o = &d->a.objs[i];
+        if (o->aid && obj_anchor_pos(d, i) < 0) continue;   /* its marker was deleted */
         /* points for older readers, then the twips the position really is */
         fprintf(f, "{\\*\\edobj\\edot%d\\edop%d\\edox%ld\\edoy%ld\\edow%ld\\edoh%ld\\edowr%d\\edobr%d"
                    "\\edoxt%ld\\edoyt%ld\\edowt%ld\\edoht%ld\r\n",
                 o->type, o->page, (o->x + TWIPS / 2) / TWIPS, (o->y + TWIPS / 2) / TWIPS, (o->w + TWIPS / 2) / TWIPS,
                 (o->h + TWIPS / 2) / TWIPS, o->wrap, o->border, o->x, o->y, o->w, o->h);
+        if (o->aid) fprintf(f, "\\edoaid%d\r\n", o->aid);
         for (k = 0; k < o->nsh && o->type == OB_DRAW; k++) {
             SHAPE *s = &o->sh[k];
             const short *p = free_pts(d, s);
@@ -918,7 +971,11 @@ static void write_objects(FILE *f, DOC *d)
             }
             fputs("}\r\n", f);
         }
-        if (o->type == OB_IMG && o->img >= 0 && o->img < d->nimg) {
+        if (o->type == OB_IMG && o->img >= 0 && o->img < d->nimg && d->imgs[o->img].link) {
+            /* linked: just where its file is */
+            IMG *im = &d->imgs[o->img];
+            fprintf(f, "{\\*\\edimglink\\ediw%d\\edih%d\\edimgcol%d %s}", im->w, im->h, im->colour, im->link);
+        } else if (o->type == OB_IMG && o->img >= 0 && o->img < d->nimg && img_ready(d, o->img)) {
             IMG *im = &d->imgs[o->img];
             fprintf(f, "{\\*\\edimgname %s}{\\*\\edimg\\ediw%d\\edih%d\r\n", im->name, im->w, im->h);
             for (r = 0; r < im->h; r++) {
@@ -1046,6 +1103,11 @@ static int rtf_write(DOC *d, const char *path)
             if (intbl) row_def(f, d, p);
             para_props(f, d, p, intbl, number);
             pf = -1;
+        }
+        if (IS_ANCHOR(c)) {                     /* a picture that moves with the text */
+            write_marks(f, d, k);
+            if (!std_rtf) fprintf(f, "{\\*\\edanc%d}", ANCHOR_ID(c));
+            continue;
         }
         if (c->font != pf || c->size != ps || c->attr != pa || c->color != pc) {
             fprintf(f, "\\plain\\f%d\\fs%d\\cf%d%s%s%s ", c->font, c->size * 2, c->color + 1,

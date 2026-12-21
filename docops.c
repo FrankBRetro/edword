@@ -45,8 +45,6 @@ int toc_find(DOC *d, long *a, long *b)
     return 0;
 }
 
-typedef struct { int level; long pos; char text[72]; } HEAD;
-
 static int collect(DOC *d, HEAD *h, int max, long skip_a, long skip_b)
 {
     long k = 0, e, i;
@@ -70,6 +68,14 @@ static int collect(DOC *d, HEAD *h, int max, long skip_a, long skip_b)
         k = e + 1;
     }
     return n;
+}
+
+/* the headings that go in a table of contents (none inside one) */
+int doc_headings(DOC *d, HEAD *h, int max)
+{
+    long a = 0, b = 0;
+    if (!toc_find(d, &a, &b)) a = b = 0;
+    return collect(d, h, max, a, b);
 }
 
 static long put_text(CELL *out, long n, const CELL *st, const char *s)

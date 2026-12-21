@@ -10,7 +10,7 @@
 #include "lang.h"
 
 #ifndef ED_VERSION
-#define ED_VERSION "3.4.3"   /* one more on every commit */
+#define ED_VERSION "3.5.0"   /* one more on every commit */
 #endif
 #ifndef ED_ABOUT
 #define ED_ABOUT ""
@@ -87,7 +87,8 @@ void  theme_userdef(OBJECT *o, USERBLK *ub, long parm);
 void  theme_open(void);                  /* the colour theme window */
 void  theme_done(void);
 extern GRECT desk;
-extern int   has_gdos, gdos_fsm, colour_on, pdf_scale;
+extern int   has_gdos, gdos_fsm, colour_on, pdf_scale, pdf_text;
+extern char  pdf_title[80], pdf_author[80];
 extern int   native_iconify, native_bottom, quit_now;
 extern DOC  *docs[MAX_DOCS];
 #define DOC_USED(i) (docs[i] != NULL && docs[i]->used)
@@ -342,6 +343,7 @@ int   dlg_pagenum(DOC *d);
 int   dlg_indents(DOC *d, int *left, int *first);
 int   dlg_table(DOC *d, int insert, int *rows, int *cols, short *w, int *border);
 int   dlg_objprops(DOC *d, OBJ *o);
+extern int objprops_anchor;     /* its "Moves with the text" box */
 void  dlg_summary(DOC *d);
 void  dlg_about(void);
 int   dlg_goto(DOC *d, int *page);
@@ -427,6 +429,7 @@ int   obj_key(DOC *d, short ks, short key);
 void  cmd_picture(DOC *d);
 int   picture_insert(DOC *d, const char *path);
 int   picture_add(DOC *d, const char *path);    /* no redrawing: its object, or -1 */
+extern int picture_link;        /* pictures inserted are kept as links to their files */
 void  obj_changed(DOC *d);                      /* after changing d->a.objs[] */
 void  cmd_drawing(DOC *d);
 void  obj_props(DOC *d);
@@ -447,10 +450,12 @@ void  test_cmd_end(const char *name);
 #endif
 int   demo_tick(void);
 int   demo_dialog(OBJECT *tree, short x, short y, short w, short h);
+void  prefs_page(int n);
 int   demo_alert(void);
 int   demo_file(char *out);
 void  demo_shot(const char *name);
 extern int demo_on;
+extern int demo_lock;          /* wind_update held around demo_dialog: 1 UPDATE, 2 and MCTRL */
 #else
 #define demo_on 0
 #endif

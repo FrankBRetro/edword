@@ -14,7 +14,10 @@
  *   DSHOTAT k name       ... of the kth dialog from now (1 the next)
  *   DFILE name           the next file selector answers name (in EdWord's folder)
  *   SAVE name            save the top document as RTF
- *   PAGETOP n y          scroll to y pixels below the top of page n
+ *   PREFSPAGE n          show page n (0, 1) of the Preferences window
+ *   SEE OBJ n|LAST       scroll picture or drawing n (LAST: the newest) near
+ *   SEE CHART            the top of the window, or the newest chart
+ *   PAGETOP n y          scroll to y pixels (at 100%) below the top of page n
  *   DEXIT n              the next dialog leaves by its nth exit button
  *                        (0: the default one), a popup with item n; more
  *                        DEXIT lines: the dialogs after it, in turn
@@ -23,7 +26,8 @@
  *   KEY scan ascii shift a key press
  *   FIND text            select the next occurrence of text
  *   GO START|END|n       move the caret
- *   WIN x y w h          move and size the top document window
+ *   WIN x y w h          move and size the top document window (WIN FULL:
+ *                        the whole desktop, whatever the screen's size)
  *   TOOLWIN x y          move the top tool window
  *   ZOOM n / VIEW n      zoom percent; view 0 page, 1 split, 2 codes
  *   SELOBJ n             select picture or drawing n (-1: none)
@@ -131,8 +135,83 @@ static void shot_file(const char *name)
     free(buf);
 }
 
+/* ---- screenshots with FCap ------------------------------------------- *
+ * With FCap (FCAP.PRG, a STREX port) running, it takes the pictures: GEM
+ * IMG files in SHOTS, SHOT0001.IMG and on, in whatever screen mode this is;
+ * SHOTS\SHOTS.TXT lists each file and the picture's name ("SHOT0001.IMG
+ * main"). Without it, the screen memory goes to SHOTS\NAME.SCR as before. */
+int demo_lock;
+#if !defined(EDLITE) && !defined(PCGEM)
+#include "rexxst.h"
+static int   fcap_state;                  /* 0 not asked yet, 1 FCap is there, -1 not */
+static short kept[16][8];                 /* our own messages while FCap works */
+static int   nkept;
+
+static void keep_msg(short *m)
+{
+    if (nkept < 16) memcpy(kept[nkept++], m, sizeof kept[0]);
+}
+
+static int fcap(const char *cmd, char **res)
+{
+    long rc = 0, len = 0;
+    char *r = NULL;
+    int k = rxs_send("FCAP.1", cmd, (long)strlen(cmd), res != NULL, &rc, &r, &len, NULL);
+    if (res) *res = r; else free(r);
+    return k == RXS_SENT && rc == 0;
+}
+
+static int fcap_shot(const char *name)
+{
+    char cmd[300], *res = NULL, *b;
+    long fh;
+    int ok, i;
+    if (!fcap_state) {
+        rxs_client_attach(ap_id, keep_msg);
+        fcap_state = rxs_exists("FCAP.1") ? 1 : -1;
+        if (fcap_state > 0) {
+            sprintf(cmd, "%sSHOTS", progdir);
+            (void)Dcreate(cmd);
+            sprintf(cmd, "DIR %sSHOTS", progdir);
+            if (!fcap(cmd, NULL) || !fcap("NAME SHOT", NULL)) fcap_state = -1;
+            sprintf(cmd, "%sSHOTS\\SHOTS.TXT", progdir);
+            fh = Fcreate(cmd, 0);                    /* this run's list */
+            if (fh >= 0) Fclose((short)fh);
+        }
+    }
+    if (fcap_state < 0) return 0;
+    /* FCap takes the screen lock itself */
+    if (demo_lock >= 2) wind_update(END_MCTRL);
+    if (demo_lock >= 1) wind_update(END_UPDATE);
+    graf_mouse(M_OFF, NULL);                     /* no pointer in the picture */
+    ok = fcap("CAPTURE", &res);
+    graf_mouse(M_ON, NULL);
+    if (demo_lock >= 1) wind_update(BEG_UPDATE);
+    if (demo_lock >= 2) wind_update(BEG_MCTRL);
+    if (ok && res) {
+        b = strrchr(res, '\\');
+        sprintf(cmd, "%sSHOTS\\SHOTS.TXT", progdir);
+        fh = Fopen(cmd, 2);
+        if (fh < 0) fh = Fcreate(cmd, 0);
+        if (fh >= 0) {
+            Fseek(0L, (short)fh, 2);
+            sprintf(cmd, "%s %s\r\n", b ? b + 1 : res, name);
+            Fwrite((short)fh, (long)strlen(cmd), cmd);
+            Fclose((short)fh);
+        }
+    }
+    free(res);
+    for (i = 0; i < nkept; i++) appl_write(ap_id, 16, kept[i]);   /* (redraws, mostly) */
+    nkept = 0;
+    return 1;
+}
+#else
+static int fcap_shot(const char *name) { (void)name; return 0; }
+#endif
+
 void demo_shot(const char *name)
 {
+    if (fcap_shot(name)) return;
     graf_mouse(M_OFF, NULL);
     shot_file(name);
     graf_mouse(M_ON, NULL);
@@ -384,6 +463,8 @@ int demo_start(void)
     sprintf(path, "%sDEMO.SCR", progdir);
     script = (char *)load_file(path, &n);
     if (!script) return 0;
+    sprintf(path, "%sSHOTS\\DONE", progdir);     /* (from a run before: MKSHOTS.REX waits for it) */
+    (void)Fdelete(path);
 #endif
     script = (char *)realloc(script, n + 1);
     script[n] = 0;
@@ -444,12 +525,14 @@ static void menu_shot(int i, const char *name)
     if (title < 0 || box < 0) return;
     pump_redraws();
     wind_update(BEG_UPDATE);
+    demo_lock = 1;
     objc_offset(t, box, &x, &y);
     form_dial(FMD_START, 0, 0, 0, 0, x - 2, y - 2, t[box].ob_width + 4, t[box].ob_height + 4);
     t[title].ob_state |= OS_SELECTED;
     objc_draw(t, 1, 8, 0, 0, scr_w, hchar + 3);
     objc_draw(t, box, 1, x - 1, y - 1, t[box].ob_width + 2, t[box].ob_height + 2);
     demo_shot(name);
+    demo_lock = 0;
     t[title].ob_state &= ~OS_SELECTED;
     objc_draw(t, 1, 8, 0, 0, scr_w, hchar + 3);
     form_dial(FMD_FINISH, 0, 0, 0, 0, x - 2, y - 2, t[box].ob_width + 4, t[box].ob_height + 4);
@@ -563,9 +646,30 @@ static void run_line(char *s)
     } else if (!d) return;
     else if (!strcmp(cmd, "TYPE")) type_text(d, s);
     else if (!strcmp(cmd, "SAVE")) { char path[300]; sprintf(path, "%s%s", progdir, s); rtf_export(d, path); }
+    else if (!strcmp(cmd, "PREFSPAGE")) prefs_page(atoi(s));   /* the Preferences window's other page */
+    else if (!strcmp(cmd, "SEE")) {             /* SEE OBJ n|LAST, SEE CHART: it near the window's top */
+        int pg = -1, i;
+        long y = 0;
+        char *what = next_word(&s);
+        if (!strcmp(what, "CHART")) {
+            for (i = d->a.ntbl - 1; i >= 0 && pg < 0; i--)
+                if (d->a.tbls[i].chart && d->cbox[i].page >= 0) { pg = d->cbox[i].page; y = d->cbox[i].y; }
+        } else if (d->a.nobj > 0) {
+            i = !strcmp(s, "LAST") ? d->a.nobj - 1 : atoi(s);
+            if (i >= 0 && i < d->a.nobj && d->a.objs[i].page >= 0) { pg = d->a.objs[i].page; y = tw2px_y(d->a.objs[i].y); }
+        }
+        if (pg >= 0) {
+            y = y > 40 ? y - 40 : 0;            /* a little of what is above it */
+            d->scroll_y = view_page_top(d, pg) - PGAP + y * d->zoom / 100;
+            clamp_scroll(d);
+            d->vsz = d->vpos = -1;
+            refresh_text(d);
+            set_sliders(d);
+        }
+    }
     else if (!strcmp(cmd, "PAGETOP")) {
         int pg = atoi(next_word(&s));
-        d->scroll_y = view_page_top(d, pg) - PGAP + atoi(s);
+        d->scroll_y = view_page_top(d, pg) - PGAP + atol(s) * d->zoom / 100;   /* y at 100%: the same place at any zoom */
         clamp_scroll(d);
         d->vsz = d->vpos = -1;
         refresh_text(d);
@@ -579,7 +683,9 @@ static void run_line(char *s)
         long p = !strcmp(s, "END") ? d->len : !strcmp(s, "START") ? 0 : atol(s);
         select_range(d, -1, p);
     } else if (!strcmp(cmd, "WIN")) {
-        short x = (short)atoi(next_word(&s)), y = (short)atoi(next_word(&s)), w = (short)atoi(next_word(&s)), h = (short)atoi(s);
+        short x, y, w, h;
+        if (!strncmp(s, "FULL", 4)) wind_get(0, WF_WORKXYWH, &x, &y, &w, &h);   /* the whole desktop */
+        else { x = (short)atoi(next_word(&s)); y = (short)atoi(next_word(&s)); w = (short)atoi(next_word(&s)); h = (short)atoi(s); }
         wind_set(d->wh, WF_CURRXYWH, x, y, w, h);
         win_resized(d);
     } else if (!strcmp(cmd, "TOOLWIN")) {

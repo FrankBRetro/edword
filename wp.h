@@ -32,6 +32,13 @@ extern const unsigned char color_rgb[NCOLORS][3];
 #define CH_CELL    0x1F        /* ends a table cell (not the row's last)  */
 #define ISBRK(c)   ((c) == '\n' || (c) == CH_PAGE || (c) == CH_COLBRK)
 #define ISEND(c)   (ISBRK(c) || (c) == CH_CELL)    /* ends a laid-out line */
+/* A picture or drawing that moves with the text has a marker in its
+ * paragraph: a character of no width, its colour 0x80 + the object's aid
+ * (OBJ.aid), so undo, cut and paste carry it like any other character */
+#define CH_ANCHOR  0x1E
+#define IS_ANCHOR(c)  ((c)->ch == CH_ANCHOR && ((c)->color & 0x80))
+#define ANCHOR_ID(c)  ((c)->color & 0x7F)
+#define MAX_AID    127
 
 /* One character plus its formatting (6 bytes). ch is in the Atari ST
  * character set. para indexes the document's paragraph formats; every
@@ -129,10 +136,19 @@ typedef struct {
                                 /* left corner: placed to the pixel        */
     short wrap, border;         /* WR_*; frame around the object           */
     short img;                  /* picture: index into the image list      */
+    short aid;                  /* moves with the text: the id in its marker
+                                   (CH_ANCHOR); its page and y then come from
+                                   the layout (x stays); 0: fixed on its page */
     short nsh;
     SHAPE sh[MAX_SHAPES];       /* drawing: its shapes                     */
 } OBJ;
+/* pictures and drawings in a document; a copy of the document's settings
+ * (undo, layout) holds only the objects it has (AUX_SIZE) */
+#if defined(EDLITE) || defined(AMI13)   /* the small machines' versions */
 #define MAX_OBJS 32
+#else
+#define MAX_OBJS 64
+#endif
 
 /* a picture, kept as a 1-bit bitmap (1 = black), rows of rb bytes, and
  * (when there was room) its colours, R G B for each pixel */
@@ -141,8 +157,13 @@ typedef struct {
     unsigned char *bits;
     unsigned char *rgb;         /* NULL: black and white only              */
     char name[14];
+    /* a picture kept as a link to its file (not inside the document): its
+     * pixels are read again when needed and may be let go (img_ready) */
+    char *link;                 /* the file's path, or NULL                */
+    unsigned char colour;       /* it has colours (when loaded)            */
+    long used;                  /* when it was last drawn, for letting go  */
 } IMG;
-#define MAX_IMGS 32
+#define MAX_IMGS MAX_OBJS
 
 /* ---- layout ----------------------------------------------------------------- */
 
@@ -186,7 +207,9 @@ typedef struct {
 } METRICS;
 
 /* Header and footer. The text may contain {page} {pages} {date} {time}
- * and {file}. They use the document's default font. */
+ * {file} and {chapter} (the first-level heading the page is in), and
+ * "{|}" between a left and a right part (or left, centre and right).
+ * They use the document's default font. */
 typedef struct {
     char text[2][82];               /* 0 header, 1 footer (ST charset)     */
     unsigned char just[2];          /* J_LEFT, J_CENTRE or J_RIGHT         */
@@ -213,8 +236,10 @@ typedef struct {
     PARA     paras[MAX_PARAS];
     TBL      tbls[MAX_TBLS];
     PGOVR    ovr[MAX_PGOVR];
-    OBJ      objs[MAX_OBJS];
+    OBJ      objs[MAX_OBJS];        /* last: copies may stop after nobj  */
 } DOCAUX;
+#define AUX_SIZE(a) ((long)((char *)&(a)->objs[(a)->nobj] - (char *)(a)))
+int aux_room(DOCAUX **p, int *room, int nobj);  /* doc.c: grow a copy */
 
 /* one undo step: cells [pos, pos+nold) were replaced by nnew cells */
 typedef struct {
@@ -229,6 +254,7 @@ typedef struct {
     UREC *r;  int n, cap, pos;  /* pos: number of steps that can be undone */
     CELL *shadow; long slen, scap;  /* the text as of the last step         */
     DOCAUX *saux;               /* the rest as of the last step            */
+    int   sauxobjs;             /* the objects saux has room for           */
     long  bytes;                /* memory held by the steps                */
     int   ready, full;         /* full: compare the whole text next time */
 } UNDO;
@@ -275,6 +301,7 @@ typedef struct {
     long  lay_lo, lay_hi, lay_shift;
     int   lay_full;
     DOCAUX *lay_aux;            /* page set-up, formats... as laid out     */
+    int   lay_auxobjs;          /* the objects lay_aux has room for        */
     long  bmark[NBMARK];        /* bookmarks: text positions, -1 none      */
     int   colmode;              /* Column Select is on: selections are blocks */
     int   colsel;               /* the selection is a block (column)      */
@@ -351,6 +378,9 @@ int  free_add(DOC *d, const short *xy, int n);   /* a stroke's points: its p0, o
 const short *free_pts(const DOC *d, const SHAPE *s); /* NULL: none */
 int  doc_obj_add(DOC *d, const OBJ *o);
 void doc_obj_delete(DOC *d, int i);
+int  obj_anchor(DOC *d, int i, long pos);       /* moves with pos's paragraph */
+int  obj_unanchor(DOC *d, int i);               /* fixed where it is now      */
+long obj_anchor_pos(DOC *d, int i);             /* its marker, -1 if none     */
 int  doc_img_add(DOC *d, const IMG *im);
 
 /* layout.c - lines, pages, hit testing, caret movement */
@@ -407,6 +437,8 @@ int  tbl_rows(DOC *d, long pos);
 
 /* docops.c - table of contents, find and replace, statistics */
 int  toc_insert(DOC *d, long pos, const char *title);
+typedef struct { int level; long pos; char text[72]; } HEAD;
+int  doc_headings(DOC *d, HEAD *h, int max);    /* outside the contents */
 int  toc_update(DOC *d);
 int  doc_repaginate(DOC *d);      /* lay out all pages again, update the contents' page numbers */
 /* page numbers in the header (where 0) or footer (1): style 0 "1", 1 "Page 1",
@@ -446,6 +478,7 @@ int  redo_do(DOC *d);
 
 /* charset.c */
 unsigned char st_to_win(unsigned char c);
+unsigned char uni_to_1252(long u);
 unsigned char win_to_st(unsigned char c);
 unsigned char uni_to_st(long u);
 long st_to_uni(unsigned char c);
@@ -562,6 +595,7 @@ void fmt_date(char *out, int style, int y, int m, int day, int hh, int mm);
 void fmt_now(char *out, int style);
 int  hf_visible(DOC *d, int which, int page);
 void hf_expand(DOC *d, int which, int page, int npages, int datefmt, char *out, int max);
+void hf_parts(DOC *d, int which, int page, int npages, int datefmt, char out[3][120]);
 
 /* codes.c */
 int  codes_build(DOC *d);
@@ -578,6 +612,14 @@ void codes_free(CODES *c);
 /* img.c - GEM IMG pictures */
 extern long img_rgb_max;        /* the largest colour copy kept (bytes)    */
 int  img_load(const char *path, IMG *im);      /* GEM IMG, PNG, IFF ILBM/PBM */
+int  img_link(const char *path, IMG *im);      /* ... kept as a link to the file */
+/* linked pictures: read when drawn, the ones not drawn for longest let go
+ * when they hold more than img_budget bytes; img_lazy: a document's
+ * linked pictures are read when first drawn, not when it is opened */
+extern long img_budget;
+extern int  img_lazy;
+extern void (*img_gone)(const unsigned char *bits);    /* a front end's cache */
+int  img_ready(DOC *d, int i);                 /* its pixels are there      */
 int  img_detect(const unsigned char *b, long n);
 int  img_from_rgb(IMG *im, long w, long h, const unsigned char *rgb, long stride, int bpp);
 int  img_save(const IMG *im, const char *path); /* GEM IMG, 24 planes if colour */
@@ -615,12 +657,18 @@ typedef struct {
 } GLYPHBM;
 typedef const GLYPHBM *(*GLYPHFN)(void *ctx, int font, int size, int attr, int ch, int scale);
 int page_render(DOC *d, int page, int color, BAND *b, int scale, GLYPHFN glyph, void *ctx, int datefmt);
+extern int pd_graphics_only;    /* draw only pictures, drawings and charts */
 
 /* pdf.c - each page is a bitmap image, drawn by the platform layer */
 typedef struct {
     int  scale;                 /* image pixels per screen pixel           */
     long max_band;              /* rows the renderer can do at once        */
     int  colour;                /* keep text colours                       */
+    int  text;                  /* text as PDF text in the standard fonts,
+                                   with bookmarks and links; 0: all of each
+                                   page as a picture of the screen's fonts */
+    const char *title, *author, *creator;   /* for the file, or NULL      */
+    int  datefmt;               /* for {date} in the header and footer     */
     /* draw rows [y0,y0+h) of a page; only things with this colour
      * (or everything if color < 0). Fill bits (1 = ink, MSB first). */
     int (*render)(void *ctx, DOC *d, int page, int color,

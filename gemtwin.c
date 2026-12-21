@@ -933,7 +933,7 @@ const TOOL import_tool = { i_owns, i_msg, i_click, i_key, i_close_tool, i_docgon
 
 static TWIN ew;
 static int ex_fmt = FT_RTF, ex_crlf = 1, ex_cs = CS_ATARI;
-static short ex_f[6], ex_e[2], ex_c[4], ex_p[NPDFRES], ex_go, ex_close, ex_doc, ex_stat;
+static short ex_f[6], ex_e[2], ex_c[4], ex_p[NPDFRES], ex_pt, ex_go, ex_close, ex_doc, ex_stat;
 static char ex_docline[48], ex_status[48];
 
 static void ex_read(void)
@@ -943,6 +943,7 @@ static void ex_read(void)
     ex_crlf = dlg_on(ew.gp, ex_e[0]);
     for (i = 0; i < 4; i++) if (dlg_on(ew.gp, ex_c[i])) ex_cs = i + 1;
     for (i = 0; i < NPDFRES; i++) if (dlg_on(ew.gp, ex_p[i])) pdf_scale = i + 1;
+    pdf_text = dlg_on(ew.gp, ex_pt);
 }
 
 static void ex_name(void)
@@ -962,8 +963,10 @@ static void ex_enable(void)
     if (ex_fmt == FT_PDF) { ex_fmt = FT_RTF; set_on(&ew, ex_f[FT_RTF], 1); set_on(&ew, ex_f[FT_PDF], 0); }
     set_disabled(&ew, ex_f[FT_PDF], 1);
     for (i = 0; i < NPDFRES; i++) set_disabled(&ew, ex_p[i], 1);
+    set_disabled(&ew, ex_pt, 1);
 #else
     for (i = 0; i < NPDFRES; i++) set_disabled(&ew, ex_p[i], ex_fmt != FT_PDF);
+    set_disabled(&ew, ex_pt, ex_fmt != FT_PDF);
 #endif
     set_disabled(&ew, ex_go, !d);
     if (ex_fmt == FT_TEXT && !ex_status[0]) strcpy(ex_status, L(S_XF_STYLES));
@@ -982,6 +985,8 @@ static int ex_build(void)
     dlg_set(g, ex_e[0], ex_crlf); dlg_set(g, ex_e[1], !ex_crlf);
     for (i = 0; i < 4; i++) { ex_c[i] = (short)(WEX_C0 + i); dlg_set(g, ex_c[i], ex_cs == i + 1); }
     for (i = 0; i < NPDFRES; i++) { ex_p[i] = (short)(WEX_P0 + i); dlg_set(g, ex_p[i], pdf_scale == i + 1); }
+    ex_pt = WEX_PT;
+    dlg_set(g, ex_pt, pdf_text);
     ex_doc = WEX_DOC; ex_stat = WEX_STATUS; ex_close = WEX_CLOSE; ex_go = WEX_GO;
     ex_docline[0] = 0;
     dlg_str(g, ex_doc, ex_docline);
@@ -1156,6 +1161,7 @@ static int pw_build(void)
     for (i = 0; i < NLANG; i++) dlg_set(g, (short)(PF_DICT0 + i), spell_lang == i);
     dlg_set(g, PF_LIVE, pref_live);
     for (i = 0; i < NPDFRES; i++) dlg_set(g, (short)(PF_PDF1 + i), pdf_scale == i + 1);
+    dlg_set(g, PF_PDFTXT, pdf_text);
     dlg_edtext(g, PF_DOCDIR, pw_dd);
     dlg_set(g, PF_BGPRINT, pref_bgprint);
     for (i = 0; i < 5; i++) dlg_set(g, (short)(PF_PRT0 + i), pref_prtdpi == prt_dpis[i]);
@@ -1168,12 +1174,21 @@ static int pw_build(void)
     set_disabled(&pw, (short)item_of(&pw, PF_FSSYS), 1);
     set_disabled(&pw, (short)item_of(&pw, PF_FSOWN), 1);
     for (i = 0; i < NPDFRES; i++) set_disabled(&pw, (short)item_of(&pw, (short)(PF_PDF1 + i)), 1);
+    set_disabled(&pw, (short)item_of(&pw, PF_PDFTXT), 1);
 #endif
     pw.def = (short)item_of(&pw, PF_OK);
     pw_lang = ui_lang;
     pw_keep = lay_keep;
     pw_page(0);
     return 1;
+}
+
+/* the Preferences window's page n (0, 1), as clicking its tab does */
+void prefs_page(int n)
+{
+    if (!pw.open) return;
+    pw_page(n);
+    tw_redraw(&pw);
 }
 
 static void pw_changed(short it)
@@ -1204,6 +1219,7 @@ static void pw_act(short it, int clicks)
     for (i = 0; i < 3; i++) if (dlg_on(g, (short)(PF_KEEP0 + i))) lay_keep = i;
     pref_live = dlg_on(g, PF_LIVE);
     for (i = 0; i < NPDFRES; i++) if (dlg_on(g, (short)(PF_PDF1 + i))) pdf_scale = i + 1;
+    pdf_text = dlg_on(g, PF_PDFTXT);
     pref_bgprint = dlg_on(g, PF_BGPRINT);
     for (i = 0; i < 5; i++) if (dlg_on(g, (short)(PF_PRT0 + i))) pref_prtdpi = prt_dpis[i];
     pref_fsel = dlg_on(g, PF_FSOWN);

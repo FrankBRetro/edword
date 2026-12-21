@@ -25,7 +25,8 @@
 
 short vhandle, phys_handle, wchar, hchar, wbox, hbox, scr_w, scr_h, npens, sys_asc;
 GRECT desk;
-int   has_gdos, gdos_fsm, colour_on = 1, pdf_scale = 1;
+int   has_gdos, gdos_fsm, colour_on = 1, pdf_scale = 1, pdf_text = 1;
+char  pdf_title[80], pdf_author[80];    /* set by scripts (PDFTITLE, PDFAUTHOR) */
 int   native_iconify, native_bottom, quit_now;
 int   safe_mode, no_arbpt;
 DOC  *docs[MAX_DOCS];               /* made when first needed, then kept */
@@ -147,6 +148,7 @@ static void load_prefs(void)
         else if (!strcmp(line, "toolbar")) pref_toolbar = v != 0;
         else if (!strcmp(line, "colour")) colour_on = v != 0;
         else if (!strcmp(line, "pdfscale") && v >= 1 && v <= NPDFRES) pdf_scale = v;
+        else if (!strcmp(line, "pdftext")) pdf_text = v != 0;
         else if (!strcmp(line, "paper") && v >= 0 && v < NPAPER) pref_paper = v;
         else if (!strcmp(line, "landscape")) pref_land = v != 0;
         else if (!strcmp(line, "autosave")) pref_autosave = v != 0;
@@ -189,7 +191,7 @@ void save_prefs(void)
             pref_autosave, pref_asmin, pref_asmode, pref_display, ui_lang, pref_live, pref_rulers, pref_guides, spell_lang);
     fprintf(f, "keep=%d\ndocdir=%s\ntplname=%s\ntpladdr1=%s\ntpladdr2=%s\ntpladdr3=%s\ntpltitle=%s\n",
             lay_keep, pref_docdir, tpl_name, tpl_addr[0], tpl_addr[1], tpl_addr[2], tpl_title);
-    fprintf(f, "bgprint=%d\nfsel=%d\nprtdpi=%d\n", pref_bgprint, pref_fsel, pref_prtdpi);
+    fprintf(f, "bgprint=%d\nfsel=%d\nprtdpi=%d\npdftext=%d\n", pref_bgprint, pref_fsel, pref_prtdpi, pdf_text);
     theme_save(f);
     fclose(f);
 }
@@ -1983,8 +1985,15 @@ static long rexx_picture(DOC *d, const char *sub, char *p, RxsResult *res)
         arg = rx_word(&p);
         if (!arg) cmd_picture(d);               /* the file selector */
         else {
+            char *opt = rx_word(&p);
+            int ok;
             if (Fattrib(arg, 0, 0) < 0) return RXS_RC_ERROR;
-            if (!picture_insert(d, arg)) return RXS_RC_ERROR;
+            if (opt) for (i = 0; opt[i]; i++) if (opt[i] >= 'a' && opt[i] <= 'z') opt[i] -= 32;
+            if (opt && strcmp(opt, "LINK")) return RXS_RC_ERROR;
+            picture_link = opt != NULL;         /* PICTURE name LINK: kept as a link to the file */
+            ok = picture_insert(d, arg);
+            picture_link = 0;
+            if (!ok) return RXS_RC_ERROR;
         }
         if (d->a.nobj == before) return RXS_RC_WARN;    /* cancelled */
         sprintf(buf, "%d", d->selobj + 1);
@@ -2033,6 +2042,15 @@ static long rexx_picture(DOC *d, const char *sub, char *p, RxsResult *res)
         for (i = 0; i < 3 && strcmp(arg, wraps[i]); i++) ;
         if (i == 3) return RXS_RC_ERROR;
         o->wrap = (short)(i == 0 ? WR_NONE : i == 1 ? WR_BOX : WR_SHAPE);
+        obj_changed(d);
+        return 0;
+    }
+    if (!strcmp(sub, "ANCHOR")) {               /* [OFF]: moves with the cursor's paragraph; OFF fixed */
+        arg = rx_word(&p);
+        if (arg) for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+        if (arg && !strcmp(arg, "OFF")) obj_unanchor(d, d->selobj);
+        else if (arg && strcmp(arg, "ON")) return RXS_RC_ERROR;
+        else if (!obj_anchor(d, d->selobj, d->cursor)) return RXS_RC_ERROR;
         obj_changed(d);
         return 0;
     }
@@ -2110,6 +2128,38 @@ static long rexx_command2(void *user, char *line, RxsResult *res)
             return r > 0 ? 0 : r < 0 ? RXS_RC_WARN : RXS_RC_ERROR;   /* -1: cancelled */
         }
     }
+    if (!strcmp(cmd, "PDF")) {                  /* PDF name [TEXT|PICTURES] [SCREEN|dpi]: no dialog */
+        char *q = p, path[256];
+        int keept = pdf_text, keeps = pdf_scale, ok, k;
+        arg = rx_word(&q);
+        if (arg) {
+            if (!d || d->iconified) return RXS_RC_WARN;
+            strncpy(path, arg, sizeof path - 1);
+            path[sizeof path - 1] = 0;
+            while ((arg = rx_word(&q)) != NULL) {
+                for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+                if (!strcmp(arg, "TEXT")) pdf_text = 1;
+                else if (!strcmp(arg, "PICTURES")) pdf_text = 0;
+                else if (!strcmp(arg, "SCREEN")) pdf_scale = 1;
+                else {
+                    for (k = 2; k <= NPDFRES && strcmp(arg, pdf_res_name[k - 1]); k++) ;
+                    if (k > NPDFRES) { pdf_text = keept; pdf_scale = keeps; return RXS_RC_ERROR; }
+                    pdf_scale = k;
+                }
+            }
+            if (d->view != VIEW_DOC && d->cv.dirty) apply_codes(d);
+            ok = export_pdf(d, path, NULL);
+            pdf_text = keept; pdf_scale = keeps;
+            return ok ? 0 : RXS_RC_ERROR;
+        }
+    }
+    if (!strcmp(cmd, "PDFTITLE") || !strcmp(cmd, "PDFAUTHOR")) {   /* for the PDFs written next */
+        char *to = cmd[3] == 'T' ? pdf_title : pdf_author;
+        arg = rx_word(&p);
+        strncpy(to, arg ? arg : "", 79);
+        to[79] = 0;
+        return 0;
+    }
     for (i = 0; simple[i].name; i++)
         if (!strcmp(cmd, simple[i].name)) {
             if (simple[i].needdoc && !d) return RXS_RC_WARN;
@@ -2169,6 +2219,91 @@ static long rexx_command2(void *user, char *line, RxsResult *res)
             if (!ok) return RXS_RC_ERROR;
             if (n) after_edit(d, from);
         }
+        return 0;
+    }
+    if (!strcmp(cmd, "MENU")) {                 /* name: any menu command (cmd_by_name's names) */
+        int c;
+        arg = rx_word(&p);
+        if (!arg) return RXS_RC_ERROR;
+        for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+        if (!(c = cmd_by_name(arg))) return RXS_RC_ERROR;
+        if (d && d->view != VIEW_DOC && d->cv.dirty) apply_codes(d);
+        do_cmd(c);
+        return 0;
+    }
+    if (!strcmp(cmd, "FINDTEXT")) {             /* text: select its next match after the cursor */
+        long e, q;
+        if (!d || d->iconified) return RXS_RC_WARN;
+        arg = rx_word(&p);
+        if (!arg || !*arg) return RXS_RC_ERROR;
+        q = find_next(d, d->cursor, arg, 0, &e);
+        if (q < 0) return RXS_RC_WARN;                  /* not found */
+        select_range(d, q, e);
+        return 0;
+    }
+    if (!strcmp(cmd, "CURSOR")) {               /* START, END, LINESTART (its paragraph's) */
+        long q;
+        if (!d || d->iconified) return RXS_RC_WARN;
+        arg = rx_word(&p);
+        if (!arg) return RXS_RC_ERROR;
+        for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+        if (!strcmp(arg, "START")) q = 0;
+        else if (!strcmp(arg, "END")) q = d->len;
+        else if (!strcmp(arg, "LINESTART")) q = doc_para_start(d, d->cursor);
+        else return RXS_RC_ERROR;
+        select_range(d, -1, q);
+        return 0;
+    }
+    if (!strcmp(cmd, "FONT") || !strcmp(cmd, "FONTSWAP")) {
+        /* FONT name: typing, or the selection; FONTSWAP old new: the whole
+         * document's text in font old goes into new. A name is the start of
+         * the font's (any case); SYSTEM is the system font, DEFAULT the
+         * one new documents start in. */
+        int f[2], n = cmd[4] ? 2 : 1, j;
+        long k;
+        if (!d || d->iconified) return RXS_RC_WARN;
+        for (j = 0; j < n; j++) {
+            arg = rx_word(&p);
+            if (!arg) return RXS_RC_ERROR;
+            if (!strcmp(arg, "DEFAULT") || !strcmp(arg, "default")) { f[j] = default_font(); continue; }
+            for (f[j] = 0; f[j] < nfonts; f[j]++) {
+                const char *a = arg, *b = fonts[f[j]].name;
+                if (!strcmp(arg, "SYSTEM") || !strcmp(arg, "system")) { if (fonts[f[j]].id == 1) break; continue; }
+                while (*a && *b && (*a | 32) == (*b | 32)) a++, b++;
+                if (!*a) break;
+            }
+            if (f[j] >= nfonts) return RXS_RC_ERROR;            /* no such font */
+        }
+        if (n == 1) { apply_style(d, AP_FONT, f[0]); return 0; }
+        for (k = 0; k < d->len; k++) if (d->text[k].font == f[0]) d->text[k].font = (unsigned char)f[1];
+        doc_touch_all(d);
+        d->dirty = 1;
+        doc_changed(d);
+        return 0;
+    }
+    if (!strcmp(cmd, "SELECTPARA")) {           /* the cursor's paragraph (not its Return) */
+        if (!d || d->iconified) return RXS_RC_WARN;
+        select_range(d, doc_para_start(d, d->cursor), doc_para_end(d, d->cursor));
+        return 0;
+    }
+    if (!strcmp(cmd, "HEADER") || !strcmp(cmd, "FOOTER")) {   /* "text" [LEFT|CENTRE|RIGHT] [FIRST] */
+        int w = cmd[0] == 'F';
+        if (!d || d->iconified) return RXS_RC_WARN;
+        arg = rx_word(&p);
+        strncpy(HF(d).text[w], arg ? arg : "", sizeof HF(d).text[w] - 1);
+        HF(d).text[w][sizeof HF(d).text[w] - 1] = 0;
+        while ((arg = rx_word(&p)) != NULL) {
+            for (i = 0; arg[i]; i++) if (arg[i] >= 'a' && arg[i] <= 'z') arg[i] -= 32;
+            if (!strcmp(arg, "LEFT")) HF(d).just[w] = J_LEFT;
+            else if (!strcmp(arg, "CENTRE") || !strcmp(arg, "CENTER")) HF(d).just[w] = J_CENTRE;
+            else if (!strcmp(arg, "RIGHT")) HF(d).just[w] = J_RIGHT;
+            else if (!strcmp(arg, "FIRST")) HF(d).first = 1;
+            else if (!strcmp(arg, "NOTFIRST")) HF(d).first = 0;
+            else if (atoi(arg) >= 6 && atoi(arg) <= 72) HF(d).size = (unsigned char)atoi(arg);
+            else return RXS_RC_ERROR;
+        }
+        d->dirty = 1;
+        doc_changed(d);
         return 0;
     }
     if (!strcmp(cmd, "FONTSIZE")) {             /* n points: typing, or the selection */
@@ -2517,6 +2652,18 @@ int main(int argc, char *argv[])
     progdir[1] = ':';
     Dgetpath(progdir + 2, 0);
     strcat(progdir, "\\");
+    {   /* started by another program (a STREX script's RUN, under MagiC
+         * say) the current folder may be that program's: our own folder
+         * then comes from the path we were started with */
+        static char cmd[256], tail[128];
+        char *e;
+        cmd[0] = 0;
+        if (shel_read(cmd, tail) && cmd[0] && cmd[1] == ':' && (e = strrchr(cmd, '\\')) != NULL &&
+            Fattrib(cmd, 0, 0) >= 0) {
+            e[1] = 0;
+            if (strlen(cmd) < sizeof progdir) strcpy(progdir, cmd);
+        }
+    }
     log_start();
     edlog("AES version %04x, ap_id %d, folder %s", (unsigned short)aes_global[0], ap_id, progdir);
 
@@ -2576,6 +2723,12 @@ int main(int argc, char *argv[])
         edlog("free memory %ld bytes", fr);
     }
     edlog("colour pictures: up to %ld bytes", img_rgb_max);
+    {   /* pictures linked to their files: read when drawn, a third of the
+         * free memory for them before the ones not drawn for longest go */
+        long fr = (long)Malloc(-1L);
+        img_lazy = 1;
+        img_budget = fr / 3 > 256000L ? fr / 3 : 256000L;
+    }
     sys_asc = hchar >= 16 ? 13 : 6;
 
     if (appl_getinfo(AES_WINDOW, &o1, &o2, &o3, &o4) == 1) {   /* GEMLib asks only an AES that has it */

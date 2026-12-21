@@ -372,7 +372,7 @@ int text_export(DOC *d, const char *path, int crlf, int cs)
                 put_char(f, ' ', cs);
             }
         }
-        for (k = ln->start; k < e; k++) put_char(f, d->text[k].ch == CH_CELL ? '\t' : d->text[k].ch, cs);
+        for (k = ln->start; k < e; k++) if (d->text[k].ch != CH_ANCHOR) put_char(f, d->text[k].ch == CH_CELL ? '\t' : d->text[k].ch, cs);
         if (brk == CH_PAGE) put_char(f, '\f', cs);
         else if (brk == CH_CELL) put_char(f, '\t', cs);
         else if (brk == '\n' || brk == CH_COLBRK || (wc && li < d->nlines - 1 && !(ln->flags & LF_CELL)))
@@ -433,14 +433,39 @@ int hf_visible(DOC *d, int which, int page)
     return HF(d).text[which][0] && (page > 0 || HF(d).first);
 }
 
-/* fill in {page} {pages} {date} {time} {file} */
-void hf_expand(DOC *d, int which, int page, int npages, int datefmt, char *out, int max)
+/* the chapter a page is in: the last first-level heading that starts on
+ * it or before it */
+static void chapter_of(DOC *d, int page, char *out, int max)
 {
-    const char *s = HF(d).text[which];
+    long li = page + 1 < d->npages && d->pgline ? d->pgline[page + 1] : d->nlines, k;
     int n = 0;
-    char tmp[48];
+    out[0] = 0;
+    for (li--; li >= 0; li--) {
+        LINE *ln = &d->lines[li];
+        const PARA *p;
+        if (!(ln->flags & LF_FIRST) || (ln->flags & LF_CELL) || ln->start >= d->len) continue;
+        p = PARA_OF(d, &d->text[ln->start]);
+        if (p->toc != 1 || p->tocent || p->tbl) continue;
+        for (k = ln->start; k < d->len && !ISBRK(d->text[k].ch) && n < max - 1; k++) {
+            unsigned char c = d->text[k].ch;
+            if (c == CH_ANCHOR) continue;
+            if (c == '\t' || c == CH_CELL) c = ' ';
+            if (c == ' ' && (n == 0 || out[n - 1] == ' ')) continue;
+            out[n++] = (char)c;
+        }
+        while (n > 0 && out[n - 1] == ' ') n--;
+        out[n] = 0;
+        return;
+    }
+}
 
-    while (*s && n < max - 1) {
+/* fill in {page} {pages} {date} {time} {file} {chapter} in s up to e */
+static int hf_fill(DOC *d, int page, int npages, int datefmt, const char *s, const char *end, char *out, int max)
+{
+    int n = 0;
+    char tmp[84];
+
+    while (s < end && *s && n < max - 1) {
         if (*s == '{') {
             const char *e = strchr(s, '}');
             int len = e ? (int)(e - s - 1) : 0;
@@ -450,6 +475,8 @@ void hf_expand(DOC *d, int which, int page, int npages, int datefmt, char *out, 
             else if (e && len == 4 && !strncmp(s + 1, "date", 4)) fmt_now(tmp, datefmt);
             else if (e && len == 4 && !strncmp(s + 1, "time", 4)) fmt_now(tmp, DT_TIME);
             else if (e && len == 4 && !strncmp(s + 1, "file", 4)) sprintf(tmp, "%.40s", d->base);
+            else if (e && len == 7 && !strncmp(s + 1, "chapter", 7)) chapter_of(d, page, tmp, sizeof tmp);
+            else if (e && len == 1 && s[1] == '|') strcpy(tmp, "   ");
             else e = NULL;
             if (e) {
                 int k;
@@ -461,4 +488,31 @@ void hf_expand(DOC *d, int which, int page, int npages, int datefmt, char *out, 
         out[n++] = *s++;
     }
     out[n] = 0;
+    return n;
+}
+
+/* the header (which 0) or footer (1) of a page, its fields filled in */
+void hf_expand(DOC *d, int which, int page, int npages, int datefmt, char *out, int max)
+{
+    const char *s = HF(d).text[which];
+    hf_fill(d, page, npages, datefmt, s, s + strlen(s), out, max);
+}
+
+/* ... in its parts: "{|}" divides the text into a part on the left and one
+ * on the right, or (twice) left, centre and right; text with no "{|}" goes
+ * where its alignment says. out[J_LEFT], [J_CENTRE], [J_RIGHT]. */
+void hf_parts(DOC *d, int which, int page, int npages, int datefmt, char out[3][120])
+{
+    const char *s = HF(d).text[which], *p[4];
+    int n = 1, i, slot[3];
+    p[0] = s;
+    while (n < 3 && (p[n] = strstr(p[n - 1], "{|}")) != NULL) { p[n] += 3; n++; }
+    out[0][0] = out[1][0] = out[2][0] = 0;
+    if (n == 1) slot[0] = HF(d).just[which] == J_CENTRE ? J_CENTRE : HF(d).just[which] == J_RIGHT ? J_RIGHT : J_LEFT;
+    else if (n == 2) { slot[0] = J_LEFT; slot[1] = J_RIGHT; }
+    else { slot[0] = J_LEFT; slot[1] = J_CENTRE; slot[2] = J_RIGHT; }
+    for (i = 0; i < n; i++) {
+        const char *e = i + 1 < n ? p[i + 1] - 3 : s + strlen(s);
+        hf_fill(d, page, npages, datefmt, p[i], e, out[slot[i]], 120);
+    }
 }

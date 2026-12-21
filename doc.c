@@ -193,6 +193,7 @@ void doc_free(DOC *d)
     undo_free(d);
     free(d->lay_aux);
     d->lay_aux = NULL;
+    d->lay_auxobjs = 0;
     d->lay_full = 1;
     d->lay_lo = d->lay_hi = -1;
     d->text = NULL; d->lines = NULL; d->rows = NULL; d->pgline = NULL;
@@ -487,9 +488,93 @@ int doc_obj_add(DOC *d, const OBJ *o)
 void doc_obj_delete(DOC *d, int i)
 {
     if (i < 0 || i >= d->a.nobj) return;
+    if (d->a.objs[i].aid) obj_unanchor(d, i);           /* its marker goes too */
     memmove(&d->a.objs[i], &d->a.objs[i + 1], (d->a.nobj - i - 1) * sizeof(OBJ));
     d->a.nobj--;
     d->dirty = 1;
+}
+
+/* room in a copy of a document's settings for nobj objects (copies only
+ * take what they hold); 0 without the memory */
+int aux_room(DOCAUX **p, int *room, int nobj)
+{
+    DOCAUX *n;
+    if (*p && *room >= nobj) return 1;
+    n = (DOCAUX *)realloc(*p, (long)((char *)&((DOCAUX *)0)->objs[nobj] - (char *)0));
+    if (!n) return 0;
+    *p = n;
+    *room = nobj;
+    return 1;
+}
+
+/* ---- pictures and drawings that move with the text ------------------- */
+
+long obj_anchor_pos(DOC *d, int i)
+{
+    long k;
+    int id;
+    if (i < 0 || i >= d->a.nobj || !(id = d->a.objs[i].aid)) return -1;
+    for (k = 0; k < d->len; k++) if (IS_ANCHOR(&d->text[k]) && ANCHOR_ID(&d->text[k]) == id) return k;
+    return -1;
+}
+
+/* Object i moves with the paragraph at pos from now on: its marker goes at
+ * the end of that paragraph; the layout puts the object at the top of the
+ * paragraph, across the column, the text below it. */
+int obj_anchor(DOC *d, int i, long pos)
+{
+    unsigned char used[MAX_AID + 1];
+    OBJ *o;
+    CELL c;
+    long k, e;
+    int id;
+    if (i < 0 || i >= d->a.nobj) return 0;
+    o = &d->a.objs[i];
+    if (o->aid) obj_unanchor(d, i);
+    memset(used, 0, sizeof used);           /* an id no object or marker has */
+    for (k = 0; k < d->a.nobj; k++) used[d->a.objs[k].aid & MAX_AID] = 1;
+    for (k = 0; k < d->len; k++) if (IS_ANCHOR(&d->text[k])) used[ANCHOR_ID(&d->text[k])] = 1;
+    for (id = 1; id <= MAX_AID && used[id]; id++) ;
+    if (id > MAX_AID) return 0;
+    if (pos < 0) pos = 0;
+    if (pos > d->len) pos = d->len;
+    e = d->len ? doc_para_end(d, pos) : 0;
+    if (e > d->len) e = d->len;
+    if (e > 0) c = d->text[e - 1 < d->len ? e - 1 : d->len - 1];
+    else c = d->ins;
+    if (e < d->len) c.para = d->text[e].para;
+    if (e > 0 && ISBRK(c.ch) && e < d->len) c = d->text[e];
+    c.ch = CH_ANCHOR;
+    c.color = (unsigned char)(0x80 | id);
+    c.attr &= (unsigned char)~A_UNDER;
+    if (!doc_insert(d, e, &c, 1)) return 0;
+    o->aid = (short)id;
+    if (o->wrap == WR_NONE) o->wrap = WR_BOX;
+    {   /* across the middle of the text */
+        PGFMT f;
+        long tw;
+        page_fmt(d, o->page > 0 ? o->page : 0, &f);
+        tw = ((long)PS(d).w - f.ml - f.mr) * TWIPS;
+        o->x = (long)f.ml * TWIPS + (tw > o->w ? (tw - o->w) / 2 : 0);
+    }
+    d->dirty = 1;
+    return 1;
+}
+
+/* fixed where it is now: its marker goes */
+int obj_unanchor(DOC *d, int i)
+{
+    long k = obj_anchor_pos(d, i);
+    if (i < 0 || i >= d->a.nobj || !d->a.objs[i].aid) return 0;
+    d->a.objs[i].aid = 0;
+    if (d->a.objs[i].page < 0) d->a.objs[i].page = 0;
+    if (k >= 0) {
+        if (d->cursor > k) d->cursor--;
+        if (d->anchor > k) d->anchor--;
+        doc_delete(d, k, 1);
+    }
+    d->dirty = 1;
+    return 1;
 }
 
 /* pictures are kept until the document closes (undo may bring a
@@ -519,14 +604,16 @@ int doc_clone(DOC *d, const DOC *src)
     for (i = 0; i < src->nimg; i++) {
         IMG *n = &d->imgs[i];
         const IMG *o = &src->imgs[i];
-        long nb = (long)o->rb * o->h, nr = o->rgb ? (long)o->w * o->h * 3 : 0;
+        long nb = o->bits ? (long)o->rb * o->h : 0, nr = o->rgb ? (long)o->w * o->h * 3 : 0;
         *n = *o;
-        n->bits = (unsigned char *)malloc(nb ? nb : 1);
+        n->bits = o->bits ? (unsigned char *)malloc(nb ? nb : 1) : NULL;  /* (a linked one may be let go) */
         n->rgb = nr ? (unsigned char *)malloc(nr) : NULL;
+        n->link = o->link ? (char *)malloc(strlen(o->link) + 1) : NULL;
         d->nimg = (short)(i + 1);
-        if (!n->bits || (nr && !n->rgb)) { doc_free(d); return 0; }
-        memcpy(n->bits, o->bits, nb);
+        if ((o->bits && !n->bits) || (nr && !n->rgb) || (o->link && !n->link)) { doc_free(d); return 0; }
+        if (nb) memcpy(n->bits, o->bits, nb);
         if (nr) memcpy(n->rgb, o->rgb, nr);
+        if (o->link) strcpy(n->link, o->link);
     }
     if (src->nfpts) {
         d->fpts = (short *)malloc(src->nfpts * 2 * sizeof(short));

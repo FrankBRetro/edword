@@ -380,7 +380,8 @@ void rs_obj(BAND *b, DOC *d, const OBJ *o, int color, long num, long den)
     long ow = tw2px_xs(o->x + o->w, num, den) - ox, oh = tw2px_ys(o->y + o->h, num, den) - oy;
     int k;
     if (oy + oh < b->y0 || oy > b->y0 + b->h) return;
-    if (o->type == OB_IMG && o->img >= 0 && o->img < d->nimg && !(rs_skip_rgb && d->imgs[o->img].rgb)) {
+    if (o->type == OB_IMG && o->img >= 0 && o->img < d->nimg && img_ready(d, o->img) &&
+        !(rs_skip_rgb && d->imgs[o->img].rgb)) {
         const IMG *im = &d->imgs[o->img];
         long w = ow > 4000 ? 4000 : ow, h = oh > 4000 ? 4000 : oh;
         if (color < 0 || (color == 0 && !im->rgb)) rs_img(b, im, ox, oy, w, h);

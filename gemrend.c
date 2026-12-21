@@ -163,7 +163,18 @@ const METRICS *get_metrics(int font, int size, int attr)
 
     if (fonts[font].outline) {
         /* outline fonts: SpeedoGDOS's own advance widths */
-        short ax, ay, rx, ry;
+        short ax, ay, rx, ry, plain, bolder = 0;
+        if (attr & A_BOLD) {
+            /* SpeedoGDOS leaves bold's widening out of the advance: one
+             * pixel more a character. A GDOS that puts it in (XGDOS) gets
+             * nothing more, or bold text would be spaced out twice over. */
+            vst_effects(vhandle, (short)(cur_eff & ~1));
+            vqt_advance(vhandle, 'M', &plain, &ay, &rx, &ry);
+            vst_effects(vhandle, cur_eff);
+            vqt_advance(vhandle, 'M', &ax, &ay, &rx, &ry);
+            bolder = ax <= plain;
+            if (trace) edlog("  bold 'M': advance %d, plain %d: %s", ax, plain, bolder ? "+1 a character" : "as it is");
+        }
         if (trace) edlog("  vqt_advance for 224 characters ...");
         for (i = 0; i < 256; i++) {
             short w = 0;
@@ -171,7 +182,7 @@ const METRICS *get_metrics(int font, int size, int attr)
                 vqt_advance(vhandle, (short)i, &ax, &ay, &rx, &ry);
                 w = ax;
                 if (w < 0) w = 0;
-                if ((attr & A_BOLD) && w) w++;
+                if (bolder && w) w++;
                 if (trace && i == 32) edlog("  ... space: advance %d,%d remainder %d,%d", ax, ay, rx, ry);
             }
             mc[slot].m.w[i] = w;
@@ -418,7 +429,7 @@ static void draw_line_ex(short h, DOC *d, long li, long ox, long base, const SCA
                 v_pmarker(h, 1, dots);
             }
         }
-        if (c->ch == ' ' || c->ch == '\t' || (color >= 0 && c->color != color)) { lw_step(&w); continue; }
+        if (c->ch == ' ' || c->ch == '\t' || c->ch == CH_ANCHOR || (color >= 0 && c->color != color)) { lw_step(&w); continue; }
         st = *c;
         sx = w.x;
         while (w.k < w.end && n < 128) {
@@ -514,7 +525,7 @@ static void gtext_m(short h, int font, long x, long base, const char *t, const M
 /* the header and footer of a page; (ox,oy) is the page's top left corner */
 static void draw_hf(short h, DOC *d, int page, int pen, const SCALE *sc, long ox, long oy)
 {
-    char buf[120];
+    static char part[3][120];
     int i, k, f = default_font();
     const METRICS *m = get_metrics(f, HF(d).size, 0);
     PGFMT g;
@@ -524,17 +535,22 @@ static void draw_hf(short h, DOC *d, int page, int pen, const SCALE *sc, long ox
     page_fmt(d, page, &g);
     tw = text_w_px(d, page); mx = pt2px_x(g.ml); mt = pt2px_y(g.mt); mb = pt2px_y(g.mb);
     for (i = 0; i < 2; i++) {
+        int j;
         if (!hf_visible(d, i, page)) continue;
-        hf_expand(d, i, page, doc_npages(d), pref_date, buf, sizeof buf);
-        for (w = 0, k = 0; buf[k]; k++) w += m->w[(unsigned char)buf[k]];
-        x = mx + (HF(d).just[i] == J_CENTRE ? (tw - w) / 2 : HF(d).just[i] == J_RIGHT ? tw - w : 0);
+        hf_parts(d, i, page, doc_npages(d), pref_date, part);
         if (i == 0) base = mt > lh ? (mt - lh) / 2 + m->asc : m->asc;
         else base = ph - (mb > lh ? (mb + lh) / 2 - m->asc : lh) + m->asc;
-        if (sz < 5) greek(h, ox + SP(x, sc), ox + SP(x + w, sc), oy + SP(base, sc), pen,
-                          pt2px_y(HF(d).size) * sc->sn / sc->sd / 3 + 1);
-        else {
-            set_style_h(h, f, (int)sz, 0, pen);
-            gtext_m(h, f, ox + SP(x, sc), oy + SP(base, sc), buf, m, sc);
+        for (j = 0; j < 3; j++) {
+            char *buf = part[j];
+            if (!buf[0]) continue;
+            for (w = 0, k = 0; buf[k]; k++) w += m->w[(unsigned char)buf[k]];
+            x = mx + (j == J_CENTRE ? (tw - w) / 2 : j == J_RIGHT ? tw - w : 0);
+            if (sz < 5) greek(h, ox + SP(x, sc), ox + SP(x + w, sc), oy + SP(base, sc), pen,
+                              pt2px_y(HF(d).size) * sc->sn / sc->sd / 3 + 1);
+            else {
+                set_style_h(h, f, (int)sz, 0, pen);
+                gtext_m(h, f, ox + SP(x, sc), oy + SP(base, sc), buf, m, sc);
+            }
         }
     }
 }
@@ -1356,6 +1372,11 @@ int export_pdf(DOC *d, const char *path, void (*gauge)(long done, long total))
     o.scale = r.scale;
     o.max_band = 64;
     o.colour = colour_on;
+    o.text = pdf_text;
+    o.datefmt = pref_date;
+    o.creator = "EdWord " ED_VERSION;
+    o.title = pdf_title;
+    o.author = pdf_author;
     o.render = render_cb;
     o.progress = progress_cb;
     o.ctx = &r;

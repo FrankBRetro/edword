@@ -309,14 +309,15 @@
 #define PF_FSSYS 70
 #define PF_FSOWN 71
 #define PF_LIVE 74
-#define PF_DOCDIR 79
-#define PF_BGPRINT 81
-#define PF_TAB0 83
-#define PF_TAB1 84
-#define PF_TITLE 85
-#define PF_CANCEL 86
-#define PF_OK 87
-#define PF_COUNT 88
+#define PF_PDFTXT 78
+#define PF_DOCDIR 81
+#define PF_BGPRINT 83
+#define PF_TAB0 85
+#define PF_TAB1 86
+#define PF_TITLE 87
+#define PF_CANCEL 88
+#define PF_OK 89
+#define PF_COUNT 90
 
 /* FONTSEL */
 #define FS_ROOT 0
@@ -476,10 +477,11 @@
 #define DPP_H 14
 #define DPP_PAGE 16
 #define DPP_FRAME 19
-#define DPP_DEL 20
-#define DPP_CANCEL 21
-#define DPP_OK 22
-#define DPP_COUNT 23
+#define DPP_ANCH 21
+#define DPP_DEL 22
+#define DPP_CANCEL 23
+#define DPP_OK 24
+#define DPP_COUNT 25
 
 /* DRAWPROPS */
 #define DDP_ROOT 0
@@ -494,11 +496,12 @@
 #define DDP_H 15
 #define DDP_PAGE 17
 #define DDP_FRAME 20
-#define DDP_DEL 21
-#define DDP_EDIT 22
-#define DDP_CANCEL 23
-#define DDP_OK 24
-#define DDP_COUNT 25
+#define DDP_ANCH 22
+#define DDP_DEL 23
+#define DDP_EDIT 24
+#define DDP_CANCEL 25
+#define DDP_OK 26
+#define DDP_COUNT 27
 
 /* SUMMARY */
 #define DSU_ROOT 0
@@ -710,10 +713,11 @@
 #define WEX_P3 20
 #define WEX_P4 21
 #define WEX_DOC 23
-#define WEX_STATUS 29
-#define WEX_CLOSE 30
-#define WEX_GO 31
-#define WEX_COUNT 32
+#define WEX_PT 30
+#define WEX_STATUS 31
+#define WEX_CLOSE 32
+#define WEX_GO 33
+#define WEX_COUNT 34
 
 /* GAUGE */
 #define DGA_ROOT 0

@@ -2,7 +2,8 @@
 # Copy it to DEMO.SCR beside EDWORD.PRG with DEMO.RTF, LIGHT.PNG and
 # NOTES.TXT (see manual/build.sh).
 OPEN DEMO.RTF
-WIN 0 19 640 381
+WIN FULL
+CMD ZOOMFIT
 SHOT main
 MENU 0 m_desk
 MENU 1 m_file
@@ -21,7 +22,7 @@ ZOOM 150
 SHOT zoom
 CMD ZOOMPAGE
 SHOT fitpage
-ZOOM 100
+CMD ZOOMFIT
 CMD SPLIT
 SHOT split
 CMD VCODES
@@ -65,11 +66,14 @@ FIND Warm clothes
 SHOT lists
 DSHOT summary
 CMD SUMMARY
-DSHOT prefs
-DSHOTAT 2 prefs2
-DEXIT 1
-DEXIT 1
+# Preferences and Colour Theme are windows now, not dialogs: SHOT, then Esc
 CMD PREFS
+WAIT 2
+SHOT prefs
+PREFSPAGE 1
+WAIT 1
+SHOT prefs2
+KEY 01 27 0
 DSHOT size
 DEXIT 1
 CMD SIZEOTHER
@@ -93,7 +97,7 @@ SHOT drawedit
 KEY 01 27 0
 FIND Junior
 PICTURE LIGHT.PNG
-PAGETOP 1 280
+SEE OBJ LAST
 SHOT picture
 MENU 2 m_edit
 CMD UNDO
@@ -121,12 +125,10 @@ FIND Visitors
 DSHOT chartmenu
 DEXIT 2
 CMD CHART
-PAGETOP 1 640
+SEE CHART
 SHOT chart
 GO START
-CMD RULERS
 SHOT rulers
-CMD RULERS
 GO START
 DSHOT tblins
 CMD TBLINS
@@ -138,12 +140,10 @@ CMD TILEV
 SHOT tilev
 CMD TILEH
 SHOT tileh
-# the colour theme (256 colours and more): the dialog, Lagoon picked, then
-# the windows in it
-DSHOTAT 3 theme
-DEXIT 1
-DEXIT 8
-DEXIT 4
+# the Colour Theme window (256 colours and more; the windows in themes of
+# their own are demo_tc.scr's, on a high-colour screen)
 CMD THEME
-SHOT themed
+WAIT 2
+SHOT theme
+KEY 01 27 0
 QUIT

@@ -195,7 +195,7 @@ int doc_apply(DOC *d, long a, long b, int what, int val)
         case AP_SIZE:   c->size = (unsigned char)val; break;
         case AP_PLAIN:  c->attr = 0; break;
         case AP_TOGGLE: if (all) c->attr &= ~val; else c->attr |= val; break;
-        case AP_COLOR:  c->color = (unsigned char)val; break;
+        case AP_COLOR:  if (!IS_ANCHOR(c)) c->color = (unsigned char)val; break;
         case AP_ATTRS:  c->attr = (unsigned char)val; break;
         }
     }
@@ -218,6 +218,7 @@ void doc_sync_ins(DOC *d)
     if (c) {
         d->ins = *c;
         d->ins.ch = 0;
+        if (d->ins.color >= NCOLORS) d->ins.color = 0;     /* (a picture's marker) */
     }
     if (d->len == 0) { d->ins.para = (unsigned char)para_find(d, &d->insp); return; }
     if (p >= d->len && ISBRK(d->text[d->len - 1].ch)) {

@@ -97,11 +97,43 @@ EdWord's own:
                         typed or put in next, or of the selection
     GOTOPAGE n          moves to page n
     PREVPAGE, NEXTPAGE  the previous or next page
-    PDF                 exports the active document as PDF (the PDF
-                        dialog)
+    PDF [name] [TEXT|PICTURES] [SCREEN|150|300|600|1200]
+                        exports the active document as PDF: without a
+                        name, the PDF dialog; with one, straight to that
+                        file.  TEXT writes the text as text (searchable,
+                        in the standard PDF fonts, with bookmarks from
+                        the headings), PICTURES each page as a picture
+                        of the screen's fonts; then the pictures'
+                        resolution.  Left out, the preferences decide
+    PDFTITLE text       the title, and the author, put in the PDFs
+    PDFAUTHOR text      written next (put the text in quotes); the
+                        title is otherwise the first heading
+    MENU name           any menu command, by its name: HEAD1 HEAD2 HEAD3
+                        BODY BOLD ITALIC UNDER PLAIN JLEFT JCENTRE JRIGHT
+                        JFULL BULLETS NUMBERS PGBRK COLBRK TOC (puts in or
+                        updates the table of contents) SELALL ZOOMPAGE
+                        VDOC VCODES ... (those that open a dialog wait for
+                        it, as the menu does)
+    FINDTEXT text       selects the next place after the cursor with the
+                        text (in quotes for spaces); rc 5 if there is none
+    CURSOR START|END|LINESTART
+                        moves the cursor to the start or end of the
+                        document, or of its paragraph
+    SELECTPARA          selects the cursor's paragraph
+    FONT name           the font for typing, or of the selection: the
+                        start of its name (any case), SYSTEM the system
+                        font, DEFAULT the one new documents start in; rc
+                        10 if there's no such font
+    FONTSWAP old new    the whole document's text in font old goes into
+                        font new
+    HEADER "text" [LEFT|CENTRE|RIGHT] [size] [FIRST|NOTFIRST]
+    FOOTER "text" ...   the header or footer: {page} {pages} {date}
+                        {time} {file} {chapter}, "{|}" between a left and
+                        a right part; size in points; FIRST also on the
+                        first page
     FILENAME            RESULT: the active document's file name ("" if
                         it has never been saved)
-    VERSION             RESULT: "EdWord 3.4.2"
+    VERSION             RESULT: "EdWord 3.5.0"
     PUBSCREEN           RESULT: "" (Amiga public screens have no Atari
                         equivalent; there for scripts written for both)
 
@@ -111,10 +143,15 @@ corner.  Apart from PICTURE and PICTURESELECT they work on the selected
 picture (or drawing): the one just inserted, or chosen with
 PICTURESELECT; with none selected they return 5.
 
-    PICTURE [name]      inserts a picture (GEM IMG, PNG, IFF ILBM/PBM)
+    PICTURE [name] [LINK]
+                        inserts a picture (GEM IMG, PNG, IFF ILBM/PBM)
                         under the cursor's line, as Insert > Picture
                         does, and selects it; without a name, the file
-                        selector.  RESULT: its number
+                        selector.  LINK keeps it as a link to its file:
+                        the document saves where the file is, not the
+                        picture, and it is read from the file when it
+                        is drawn (so a document can have many big ones,
+                        a manual's screenshots, say).  RESULT: its number
     PICTURESELECT n     selects picture (or drawing) n, numbered in the
                         order they were added; 0 selects none
     PICTURESIZE w [h]   its size; without h the height follows the
@@ -122,6 +159,11 @@ PICTURESELECT; with none selected they return 5.
     PICTUREPOS x y      moves it on its page
     PICTUREWRAP mode    how the text flows: NONE (over it), BOX (round
                         its box) or SHAPE (round its outline)
+    PICTUREANCHOR [OFF] makes it move with the text: it goes at the top
+                        of the cursor's paragraph, across the column,
+                        with the text below it, and moves with that
+                        paragraph (to the next page if it doesn't fit).
+                        OFF fixes it where it is again
     PICTUREINFO         RESULT: "page x y width height wrap", e.g.
                         "1 90.0 40.0 30.0 22.5 BOX"
     PICTUREDELETE       deletes it

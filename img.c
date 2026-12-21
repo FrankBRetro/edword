@@ -41,10 +41,71 @@ static unsigned long rd32(const unsigned char *p)
 
 void img_free(IMG *im)
 {
+    if (im->bits && img_gone) img_gone(im->bits);
     free(im->bits);
     free(im->rgb);
+    free(im->link);
     im->bits = NULL;
     im->rgb = NULL;
+    im->link = NULL;
+}
+
+/* ---- pictures kept as links to their files ------------------------------- */
+
+long img_budget = 0x7fffffffL;
+int  img_lazy;
+void (*img_gone)(const unsigned char *bits);
+static long img_clock;
+
+int img_link(const char *path, IMG *im)
+{
+    if (!img_load(path, im)) return 0;
+    im->link = (char *)malloc(strlen(path) + 1);
+    if (!im->link) { img_free(im); return 0; }
+    strcpy(im->link, path);
+    im->colour = im->rgb != NULL;
+    im->used = ++img_clock;
+    return 1;
+}
+
+static long img_bytes(const IMG *im)
+{
+    return (im->bits ? (long)im->rb * im->h : 0) + (im->rgb ? (long)im->w * im->h * 3 : 0);
+}
+
+/* picture i's pixels, read again from its file if they were let go; then
+ * the linked pictures not drawn for longest let go while they hold more
+ * than img_budget. 0 if it has none (the file has gone). */
+int img_ready(DOC *d, int i)
+{
+    IMG *im, t;
+    long total;
+    int k;
+    if (i < 0 || i >= d->nimg) return 0;
+    im = &d->imgs[i];
+    im->used = ++img_clock;
+    if (im->bits) return 1;
+    if (!im->link || !img_load(im->link, &t)) return 0;
+    if (t.w != im->w || t.h != im->h) {         /* the file has changed: shown at the old size */
+        IMG s;
+        if (img_scale(&t, im->w, im->h, &s)) { img_free(&t); t = s; }
+    }
+    im->bits = t.bits; im->rgb = t.rgb; im->rb = t.rb;
+    im->colour = im->rgb != NULL;
+    for (;;) {
+        IMG *old = NULL;
+        for (total = 0, k = 0; k < d->nimg; k++) {
+            IMG *q = &d->imgs[k];
+            if (!q->link || !q->bits) continue;
+            total += img_bytes(q);
+            if (k != i && (!old || q->used < old->used)) old = q;
+        }
+        if (total <= img_budget || !old) break;
+        if (img_gone) img_gone(old->bits);
+        free(old->bits); free(old->rgb);
+        old->bits = old->rgb = NULL;
+    }
+    return 1;
 }
 
 static void set_name(IMG *im, const char *path)

@@ -720,6 +720,7 @@ static void md_runs(FILE *f, DOC *d, long a, long b, int nobold, int table)
         }
         for (; x < y; x++) {
             unsigned char ch = d->text[x].ch;
+            if (ch == CH_ANCHOR) continue;
             if (s & 8) { put_utf8(f, ch == '\t' ? ' ' : ch); continue; }
             if (first && x == a) {
                 /* things that would start a block */
@@ -834,7 +835,7 @@ static int md_write(DOC *d, const char *path)
         }
         case K_CODE:
             if (prev != K_CODE) fputs("```\n", f);
-            for (k = pos; k < e; k++) put_utf8(f, d->text[k].ch == CH_CELL ? '\t' : d->text[k].ch);
+            for (k = pos; k < e; k++) if (d->text[k].ch != CH_ANCHOR) put_utf8(f, d->text[k].ch == CH_CELL ? '\t' : d->text[k].ch);
             break;
         case K_RULE:
             fputs("---", f);

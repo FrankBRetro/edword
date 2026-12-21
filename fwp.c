@@ -291,6 +291,7 @@ static void out_line(FO *o, DOC *d, long a, long b, int ind, int pad, int soft, 
     if (pad > 0) for (k = a; k < b; k++) if (d->text[k].ch == ' ') gaps++;
     for (k = a; k < b; k++) {
         unsigned char ch = d->text[k].ch;
+        if (ch == CH_ANCHOR) continue;
         if (ch == CH_CELL || ch == '\t') ch = ' ';
         set_style(o, d->text[k].attr & (A_BOLD | A_ITALIC | A_UNDER));
         fputc(ch, o->f);

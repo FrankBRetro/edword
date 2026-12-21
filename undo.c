@@ -21,7 +21,7 @@
 
 static void rec_free(UNDO *u, UREC *r)
 {
-    u->bytes -= (r->nold + r->nnew) * (long)sizeof(CELL) + (r->aux0 ? 2L * sizeof(DOCAUX) : 0);
+    u->bytes -= (r->nold + r->nnew) * (long)sizeof(CELL) + (r->aux0 ? AUX_SIZE(r->aux0) + AUX_SIZE(r->aux1) : 0);
     free(r->cold); free(r->cnew); free(r->aux0); free(r->aux1);
     memset(r, 0, sizeof *r);
 }
@@ -37,6 +37,21 @@ void undo_free(DOC *d)
     memset(u, 0, sizeof *u);
 }
 
+/* objects that move with the text get their page and y from the layout:
+ * not a change of the user's */
+static int objs_differ(const OBJ *a, const OBJ *b, int n)
+{
+    int i;
+    for (i = 0; i < n; i++, a++, b++) {
+        if (a->aid && a->aid == b->aid) {
+            OBJ x = *a, y = *b;
+            x.page = y.page = 0; x.y = y.y = 0;
+            if (memcmp(&x, &y, sizeof(OBJ))) return 1;
+        } else if (memcmp(a, b, sizeof(OBJ))) return 1;
+    }
+    return 0;
+}
+
 /* d->a compared and copied as far as it is used */
 static int aux_differs(const DOCAUX *a, const DOCAUX *b)
 {
@@ -45,7 +60,7 @@ static int aux_differs(const DOCAUX *a, const DOCAUX *b)
     return memcmp(a->paras, b->paras, a->npara * sizeof(PARA)) ||
            (a->ntbl && memcmp(a->tbls, b->tbls, a->ntbl * sizeof(TBL))) ||
            (a->novr && memcmp(a->ovr, b->ovr, a->novr * sizeof(PGOVR))) ||
-           (a->nobj && memcmp(a->objs, b->objs, a->nobj * sizeof(OBJ)));
+           (a->nobj && objs_differ(a->objs, b->objs, a->nobj));
 }
 
 static void aux_copy(DOCAUX *d, const DOCAUX *s)
@@ -68,6 +83,7 @@ static int shadow_patch(DOC *d, long lo, long nold, long nnew)
         memmove(u->shadow + lo + nnew, u->shadow + lo + nold, (u->slen - lo - nold) * sizeof(CELL));
     if (nnew) memcpy(u->shadow + lo, d->text + lo, nnew * sizeof(CELL));
     u->slen = d->len;
+    if (!aux_room(&u->saux, &u->sauxobjs, d->a.nobj)) return 0;
     aux_copy(u->saux, &d->a);
     return 1;
 }
@@ -83,9 +99,8 @@ static int shadow_sync(DOC *d)
     }
     if (d->len) memcpy(u->shadow, d->text, d->len * sizeof(CELL));
     u->slen = d->len;
-    if (!u->saux) u->saux = (DOCAUX *)malloc(sizeof(DOCAUX));
-    if (!u->saux) return 0;
-    memcpy(u->saux, &d->a, sizeof(DOCAUX));
+    if (!aux_room(&u->saux, &u->sauxobjs, d->a.nobj)) return 0;
+    memcpy(u->saux, &d->a, AUX_SIZE(&d->a));
     return 1;
 }
 
@@ -183,14 +198,15 @@ int undo_commit(DOC *d, int typing)
     if (nold) memcpy(r->cold, u->shadow + lo, nold * sizeof(CELL));
     if (nnew) memcpy(r->cnew, d->text + lo, nnew * sizeof(CELL));
     if (auxch) {
-        r->aux0 = (DOCAUX *)malloc(sizeof(DOCAUX));
-        r->aux1 = (DOCAUX *)malloc(sizeof(DOCAUX));
+        /* each copy only as long as its objects */
+        r->aux0 = (DOCAUX *)malloc(AUX_SIZE(u->saux));
+        r->aux1 = (DOCAUX *)malloc(AUX_SIZE(&d->a));
         if (r->aux0 && r->aux1) {
-            memcpy(r->aux0, u->saux, sizeof(DOCAUX));
-            memcpy(r->aux1, &d->a, sizeof(DOCAUX));
+            memcpy(r->aux0, u->saux, AUX_SIZE(u->saux));
+            memcpy(r->aux1, &d->a, AUX_SIZE(&d->a));
         } else { free(r->aux0); free(r->aux1); r->aux0 = r->aux1 = NULL; }
     }
-    u->bytes += (nold + nnew) * (long)sizeof(CELL) + (r->aux0 ? 2L * sizeof(DOCAUX) : 0);
+    u->bytes += (nold + nnew) * (long)sizeof(CELL) + (r->aux0 ? AUX_SIZE(r->aux0) + AUX_SIZE(r->aux1) : 0);
     u->n++;
     u->pos = u->n;
     if (!shadow_patch(d, lo, nold, nnew)) shadow_sync(d);
@@ -205,7 +221,7 @@ static int swap_in(DOC *d, long pos, long ndel, const CELL *ins, long nins, cons
     long sl = d->ch_lo, sh = d->ch_hi;
     if (ndel) doc_delete(d, pos, ndel);
     if (nins && !doc_insert(d, pos, ins, nins)) return 0;
-    if (aux) memcpy(&d->a, aux, sizeof(DOCAUX));
+    if (aux) memcpy(&d->a, aux, AUX_SIZE(aux));
     d->ch_lo = sl; d->ch_hi = sh;
     d->anchor = -1;
     d->dirty = 1;

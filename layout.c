@@ -55,7 +55,32 @@ typedef struct {
     long  y;                    /* next line's top                      */
     int   wc;                   /* wrap column                          */
     int   listno, listleft;     /* numbering of the current list        */
+    long  pe;                   /* the end of the paragraph being laid out */
 } LS;
+
+/* where each object's marker is (objects that move with the text), -1
+ * none; worked out at the start of each layout */
+static long apos[MAX_OBJS];
+static int  nanch;
+
+static void find_anchors(DOC *d)
+{
+    long k;
+    int i;
+    nanch = 0;
+    for (i = 0; i < d->a.nobj; i++) { apos[i] = -1; if (d->a.objs[i].aid) nanch++; }
+    if (!nanch) return;
+    for (k = 0; k < d->len; k++)
+        if (IS_ANCHOR(&d->text[k]))
+            for (i = 0; i < d->a.nobj; i++)
+                if (d->a.objs[i].aid == ANCHOR_ID(&d->text[k]) && apos[i] < 0) { apos[i] = k; break; }
+    for (i = 0; i < d->a.nobj; i++)
+        if (d->a.objs[i].aid && apos[i] < 0) d->a.objs[i].page = -1;     /* its marker was deleted */
+}
+
+/* an object the text doesn't flow round yet: one that moves with a
+ * paragraph further on */
+#define NOT_YET(s, i, o) ((o)->aid && (apos[i] < 0 || apos[i] > (s)->pe))
 
 static void set_col(LS *s)
 {
@@ -97,18 +122,21 @@ static void next_col(LS *s)
 static int free_span(LS *s, long y0, long y1, long L, long R, long *sx, long *sw, long *ny)
 {
     DOC *d = s->d;
-    long iv[2 * MAX_OBJS * MAX_SHAPES + 4];
+    static long iv[2 * MAX_OBJS * MAX_SHAPES + 4];     /* (not on the stack) */
     int n = 0, i, k;
     long best = -1, bx = L, x, low = 0x7fffffffL;
 
     for (i = 0; i < d->a.nobj; i++) {
         OBJ *o = &d->a.objs[i];
         long oy0, oy1, ox0, ox1;
-        if (o->page != s->page || o->wrap == WR_NONE || o->type == OB_NONE) continue;
+        if (o->page != s->page || o->wrap == WR_NONE || o->type == OB_NONE || NOT_YET(s, i, o)) continue;
         oy0 = tw2px_y(o->y) - OBJGAP;
         oy1 = tw2px_y(o->y + o->h) + OBJGAP;
         if (oy1 <= y0 || oy0 >= y1) continue;
-        if (o->type == OB_DRAW && o->wrap == WR_SHAPE) {
+        if (o->aid) {                   /* moves with the text: across the column */
+            iv[n++] = L; iv[n++] = R;
+            if (oy1 < low) low = oy1;
+        } else if (o->type == OB_DRAW && o->wrap == WR_SHAPE) {
             /* around each shape: its width within this band */
             long by0 = px2pt_y(y0) - o->y / TWIPS - 4, by1 = px2pt_y(y1) - o->y / TWIPS + 4;
             for (k = 0; k < o->nsh; k++) {
@@ -158,9 +186,10 @@ static long obj_below(LS *s, long y0, long y1, long L, long R)
     for (i = 0; i < d->a.nobj; i++) {
         OBJ *o = &d->a.objs[i];
         long oy0, oy1, ox0, ox1;
-        if (o->page != s->page || o->wrap == WR_NONE || o->type == OB_NONE) continue;
+        if (o->page != s->page || o->wrap == WR_NONE || o->type == OB_NONE || NOT_YET(s, i, o)) continue;
         oy0 = tw2px_y(o->y) - OBJGAP; oy1 = tw2px_y(o->y + o->h) + OBJGAP;
         ox0 = tw2px_x(o->x) - OBJGAP; ox1 = tw2px_x(o->x + o->w) + OBJGAP;
+        if (o->aid) { ox0 = L; ox1 = R; }
         if (oy1 <= y0 || oy0 >= y1 || ox1 <= L || ox0 >= R) continue;
         if (oy1 > low) low = oy1;
     }
@@ -640,9 +669,44 @@ static int converge(LS *s, long i, TAIL *t)
     return 1;
 }
 
+/* the objects that move with paragraph [i, e]: at its top, the paragraph
+ * below them; on the next page (or column) if they don't fit here */
+static void place_anchored(LS *s, long i, long e)
+{
+    DOC *d = s->d;
+    int k, first = 1;
+    s->pe = e;
+    if (!nanch) return;
+    for (k = 0; k < d->a.nobj; k++) {
+        OBJ *o = &d->a.objs[k];
+        long y, h;
+        if (!o->aid || apos[k] < i || apos[k] > e) continue;
+        h = tw2px_y(o->h);
+        y = s->y > s->top ? s->y + OBJGAP : s->y;
+        if (first && s->y > s->top && y + h > s->bottom) { next_col(s); y = s->y; }
+        first = 0;
+        o->page = (short)s->page;
+        o->y = px2tw_ys(y, 1, 1);
+    }
+}
+
+/* the height of what moves with paragraph [i, e] (for keeping a heading
+ * with what follows it) */
+static long anchored_h(LS *s, long i, long e)
+{
+    DOC *d = s->d;
+    long h = 0;
+    int k;
+    for (k = 0; k < d->a.nobj && nanch; k++)
+        if (d->a.objs[k].aid && apos[k] >= i && apos[k] <= e && tw2px_y(d->a.objs[k].h) + OBJGAP > h)
+            h = tw2px_y(d->a.objs[k].h) + OBJGAP;
+    return h;
+}
+
 static void lay_from(LS *s, long i, TAIL *t)
 {
     DOC *d = s->d;
+    find_anchors(d);
     while (i < d->len) {
         long e, last;
         const PARA *P;
@@ -663,6 +727,7 @@ static void lay_from(LS *s, long i, TAIL *t)
                 }
                 if (first) chart_begin(s, t, P);
             }
+            place_anchored(s, i, e);
             lay_row(s, i, e, P);
             if (CHARTS && d->a.tbls[t].chart) {
                 if (first) chart_first_row(s, t);
@@ -672,14 +737,17 @@ static void lay_from(LS *s, long i, TAIL *t)
         else {
             LS s0 = *s;
             long n0 = d->nlines;
+            place_anchored(s, i, e);
             lay_para(s, i, e, P);
-            /* a heading stays with the first lines of what follows it */
+            /* a heading stays with the first lines of what follows it (and
+             * with a picture that moves with that) */
             if (lay_keep != KEEP_ANY && P->toc && brk != CH_PAGE && brk != CH_COLBRK && e + 1 < d->len && s0.y > s0.top &&
                 d->nlines > n0 && d->lines[n0].page == s->page && d->lines[n0].col == s->col &&
-                s->y + 2 * first_height(d, e + 1) > s->bottom) {
+                s->y + 2 * first_height(d, e + 1) + anchored_h(s, e + 1, doc_para_end(d, e + 1)) > s->bottom) {
                 *s = s0;
                 d->nlines = n0;
                 next_col(s);
+                place_anchored(s, i, e);
                 lay_para(s, i, e, P);
             }
         }
@@ -841,7 +909,7 @@ static void lay_done(DOC *d)
 {
     DOCAUX *b;
     page_index(d);
-    if (!d->lay_aux) d->lay_aux = (DOCAUX *)malloc(sizeof(DOCAUX));
+    if (!aux_room(&d->lay_aux, &d->lay_auxobjs, d->a.nobj)) { free(d->lay_aux); d->lay_aux = NULL; d->lay_auxobjs = 0; }
     b = d->lay_aux;
     if (b) {
         b->ps = d->a.ps;

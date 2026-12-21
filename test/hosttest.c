@@ -1297,6 +1297,273 @@ int main(int argc, char **argv)
     sprintf(path, "%s/everything.pdf", argv[2]);
     CHECK(pdf_export(&d, path, &po), path);
 
+    /* --- pictures and drawings that move with the text --- */
+    {
+        DOC da, db;
+        OBJ o;
+        char *buf = (char *)malloc(60 * 90);
+        long k, p20 = -1, y0, ob, top;
+        int n = 0, pg0, okc;
+        buf[0] = 0;
+        for (i = 0; i < 60; i++)
+            sprintf(buf + strlen(buf), "Paragraph %d of the text, long enough to fill most of a line here.\n", i + 1);
+        import_str(&da, buf, CS_AUTO, 0);
+        free(buf);
+        for (k = 0; k < da.len && p20 < 0; k++) if (da.text[k].ch == '\n' && ++n == 19) p20 = k + 1;
+        memset(&o, 0, sizeof o);
+        o.type = OB_DRAW; o.page = 0; o.x = 60 * TWIPS; o.y = 60 * TWIPS; o.w = 200 * TWIPS; o.h = 150 * TWIPS;
+        o.wrap = WR_NONE; o.img = -1; o.nsh = 1;
+        o.sh[0].type = SH_RECT; o.sh[0].lw = 2; o.sh[0].x2 = 200; o.sh[0].y2 = 150;
+        doc_obj_add(&da, &o);
+        undo_reset(&da);
+        CHECK(obj_anchor(&da, 0, p20 + 5) && obj_anchor_pos(&da, 0) > p20 && da.a.objs[0].aid, "a drawing moves with a paragraph");
+        undo_commit(&da, 0);
+        doc_layout(&da);
+        {
+            long li = doc_find_line(&da, p20);
+            OBJ *q = &da.a.objs[0];
+            top = tw2px_y(q->y);
+            CHECK(q->page == da.lines[li].page && tw2px_y(q->y + q->h) <= da.lines[li].py &&
+                  (li == 0 || da.lines[li - 1].page != q->page || da.lines[li - 1].py + da.lines[li - 1].lh <= top),
+                  "it sits between its paragraph and the one before");
+        }
+        pg0 = da.a.objs[0].page; y0 = da.a.objs[0].y;
+        {   /* three paragraphs more at the start: it moves down with its own */
+            CELL c[3];
+            for (k = 0; k < 3; k++) { c[k] = da.text[0]; c[k].ch = (unsigned char)(k == 2 ? '\n' : 'A'); }
+            for (k = 0; k < 3; k++) doc_insert(&da, 0, c, 3);
+            undo_commit(&da, 0);
+            doc_layout(&da);
+            ob = (long)(da.a.objs[0].page - pg0) * 100000L + (da.a.objs[0].y - y0) / TWIPS;
+            CHECK(ob > 0 && da.a.objs[0].aid, "edits before it move it on");
+        }
+        {   /* the page it doesn't fit at the foot of */
+            long li = doc_find_line(&da, obj_anchor_pos(&da, 0));
+            OBJ *q = &da.a.objs[0];
+            PGFMT f;
+            page_fmt(&da, q->page, &f);
+            CHECK(tw2px_y(q->y + q->h) <= page_h_px(&da) - pt2px_y(f.mb) && da.lines[li].page == q->page, "it stays on its paragraph's page");
+        }
+        sprintf(path, "%s/anchor.ewr", argv[2]);
+        CHECK(rtf_export(&da, path), "saved with a picture that moves with the text");
+        doc_init(&db);
+        okc = rtf_import(&db, path);
+        doc_layout(&db);
+        CHECK(okc && db.a.nobj == 1 && db.a.objs[0].aid && obj_anchor_pos(&db, 0) == obj_anchor_pos(&da, 0) &&
+              db.a.objs[0].page == da.a.objs[0].page && db.a.objs[0].y == da.a.objs[0].y, "... and loaded again");
+        codes_build(&db);
+        CHECK(strstr(db.cv.t, "[Picture ") != NULL, "codes view shows its marker");
+        codes_apply(&db);
+        doc_layout(&db);
+        CHECK(obj_anchor_pos(&db, 0) == obj_anchor_pos(&da, 0) && db.a.objs[0].y == da.a.objs[0].y, "codes view keeps it");
+        sprintf(path, "%s/anchor.txt", argv[2]);
+        text_export(&db, path, 1, CS_ATARI);
+        {
+            FILE *t = fopen(path, "rb");
+            int c, bad = 0;
+            while (t && (c = fgetc(t)) != EOF) if (c == CH_ANCHOR) bad = 1;
+            if (t) fclose(t);
+            CHECK(t && !bad, "text export leaves the marker out");
+        }
+        undo_reset(&db);
+        k = obj_anchor_pos(&db, 0);
+        doc_delete(&db, k, 1);
+        undo_commit(&db, 0);
+        doc_layout(&db);
+        CHECK(db.a.objs[0].page < 0, "deleting its marker takes it off the page");
+        undo_do(&db);
+        doc_layout(&db);
+        CHECK(db.a.objs[0].page == da.a.objs[0].page && obj_anchor_pos(&db, 0) == k, "undo brings it back");
+        {   /* typing next to it: plain text, not the marker's colour */
+            db.cursor = k + 1;
+            doc_sync_ins(&db);
+            CHECK(db.ins.color < NCOLORS, "typing after it takes an ordinary colour");
+        }
+        po.text = 1; po.colour = 1; po.scale = scale = 1;
+        sprintf(path, "%s/anchor.pdf", argv[2]);
+        CHECK(pdf_export(&db, path, &po), "PDF with a picture that moves with the text");
+        po.text = 0;
+        CHECK(obj_unanchor(&db, 0) && !db.a.objs[0].aid && obj_anchor_pos(&db, 0) < 0 && db.len == da.len - 1,
+              "fixed on its page again");
+        doc_free(&da);
+        doc_free(&db);
+    }
+
+    /* --- more pictures than before, kept as links to their files --- */
+    {
+        DOC dl, dm2;
+        OBJ o;
+        IMG im;
+        int n, ok = 1, loaded;
+        long sz = 0;
+        char pth[300];
+        FILE *t;
+        sprintf(pth, "%s/test.img", argv[2]);
+        import_str(&dl, "Pictures\n", CS_AUTO, 0);
+        for (n = 0; n < 50; n++) {
+            if (!img_link(pth, &im)) { ok = 0; break; }
+            memset(&o, 0, sizeof o);
+            o.type = OB_IMG; o.img = (short)doc_img_add(&dl, &im); o.page = (short)(n / 6);
+            o.x = 50 * TWIPS; o.y = (50 + (n % 6) * 100) * (long)TWIPS; o.w = 80 * TWIPS; o.h = 20 * TWIPS; o.wrap = WR_NONE;
+            if (o.img < 0 || doc_obj_add(&dl, &o) < 0) { ok = 0; break; }
+        }
+        CHECK(ok && dl.a.nobj == 50 && MAX_OBJS >= 64, "50 pictures in a document");
+        undo_reset(&dl);
+        dl.a.objs[3].x += 20 * TWIPS;
+        undo_commit(&dl, 0);
+        undo_do(&dl);
+        CHECK(dl.a.objs[3].x == 50 * TWIPS && dl.a.nobj == 50, "undo with 50 of them");
+        sprintf(path, "%s/linked.ewr", argv[2]);
+        CHECK(rtf_export(&dl, path), "saved with linked pictures");
+        t = fopen(path, "rb");
+        if (t) { fseek(t, 0, SEEK_END); sz = ftell(t); fclose(t); }
+        CHECK(sz > 0 && sz < 12000, "linked pictures aren't copied into the file");
+        img_lazy = 1;
+        img_budget = 20;                        /* room for two of them */
+        doc_init(&dm2);
+        CHECK(rtf_import(&dm2, path) && dm2.a.nobj == 50 && dm2.nimg == 50, "... and loaded again");
+        for (loaded = 0, n = 0; n < dm2.nimg; n++) if (dm2.imgs[n].bits) loaded++;
+        CHECK(loaded == 0 && dm2.imgs[0].link && dm2.imgs[0].w == 16, "they are read when drawn, not when opened");
+        po.text = 1; po.colour = 1; po.scale = scale = 1;
+        sprintf(path, "%s/linked.pdf", argv[2]);
+        CHECK(pdf_export(&dm2, path, &po), "PDF of them");
+        po.text = 0;
+        for (loaded = 0, n = 0; n < dm2.nimg; n++) if (dm2.imgs[n].bits) loaded++;
+        printf("  linked pictures in memory after the PDF: %d of %d\n", loaded, dm2.nimg);
+        CHECK(loaded >= 1 && loaded <= 2, "only as many kept as there is room for");
+        CHECK(img_ready(&dm2, 40) && dm2.imgs[40].bits && dm2.imgs[40].w == 16, "one let go comes back when needed");
+        img_lazy = 0;
+        img_budget = 0x7fffffffL;
+        doc_free(&dl);
+        doc_free(&dm2);
+    }
+
+    /* --- the manual made the way MKMANUAL.REX makes it: mkmd.py's Markdown,
+     *     each screenshot marker replaced by a picture that moves with its
+     *     caption, the contents, header and footer, then the PDF --- */
+    {
+        DOC dm;
+        char cmd[700];
+        long k, e, q;
+        int npic = 0, nbrk = 0, nhead = 0;
+        sprintf(cmd, "python3 manual/mkmd.py en %s >/dev/null 2>&1", argv[2]);
+        if (system(cmd) == 0) {
+            doc_init(&dm);
+            sprintf(path, "%s/MANUALEN.MD", argv[2]);
+            CHECK(md_import(&dm, path, CS_AUTO), "the manual's Markdown");
+            for (k = 0; k < dm.len; k++) if (dm.text[k].ch == CH_PAGE) nbrk++;
+            for (k = 0; k < dm.len; k = doc_para_end(&dm, k) + 1)
+                if (PARA_OF(&dm, &dm.text[doc_para_end(&dm, k) < dm.len ? doc_para_end(&dm, k) : dm.len - 1])->toc) nhead++;
+            q = 0;
+            while ((q = find_next(&dm, q, "@@PIC:", 0, &e)) >= 0) {
+                OBJ o;
+                long m2;
+                find_next(&dm, e, "@@", 0, &m2);
+                doc_delete(&dm, q, m2 - q + 1);            /* the marker and its space */
+                memset(&o, 0, sizeof o);
+                o.type = OB_DRAW; o.w = 368 * TWIPS; o.h = 230 * TWIPS; o.wrap = WR_BOX; o.img = -1; o.nsh = 1;
+                o.sh[0].type = SH_RECT; o.sh[0].lw = 1; o.sh[0].x2 = 368; o.sh[0].y2 = 230;
+                if (doc_obj_add(&dm, &o) >= 0 && obj_anchor(&dm, dm.a.nobj - 1, q)) npic++;
+            }
+            printf("  manual: %ld characters, %d headings, %d page breaks, %d pictures\n", dm.len, nhead, nbrk, npic);
+            CHECK(nhead > 50 && nbrk >= 12 && npic == 51, "headings, chapters and screenshots all there");
+            q = find_next(&dm, 0, "@@TOC@@", 0, &e);
+            CHECK(q >= 0, "the contents' marker");
+            if (q >= 0) { doc_delete(&dm, q, e - q); CHECK(toc_insert(&dm, q, "Contents"), "contents put in its place"); }
+            strcpy(HF(&dm).text[0], "EdWord manual{|}{chapter}");
+            strcpy(HF(&dm).text[1], "{page}");
+            HF(&dm).just[1] = J_CENTRE;
+            HF(&dm).first = 0;
+            doc_layout(&dm);
+            {   /* every picture on the page of its caption, inside the page */
+                int i, bad = 0;
+                for (i = 0; i < dm.a.nobj; i++) {
+                    OBJ *ob = &dm.a.objs[i];
+                    long li = doc_find_line(&dm, obj_anchor_pos(&dm, i));
+                    if (ob->page != dm.lines[li].page || tw2px_y(ob->y + ob->h) > page_h_px(&dm)) bad++;
+                }
+                printf("  manual: %d pages\n", doc_npages(&dm));
+                CHECK(!bad, "each screenshot on its caption's page");
+            }
+            po.text = 1; po.colour = 1; po.scale = scale = 1; po.datefmt = DT_SHORT; po.title = "EdWord manual";
+            sprintf(path, "%s/MANUALEN.PDF", argv[2]);
+            CHECK(pdf_export(&dm, path, &po), "the manual's PDF");
+            po.text = 0; po.title = NULL;
+            doc_free(&dm);
+        } else printf("  (no python3: the manual's Markdown not tried)\n");
+    }
+
+    /* --- PDF with the text as text: the manual's English source, with a
+     *     table of contents: bookmarks from its headings, links from its entries --- */
+    {
+        DOC dm;
+        char cmd[700], line[300];
+        FILE *t;
+        int found = 0, pages = 0;
+        long sz;
+        doc_init(&dm);
+        if (md_import(&dm, "manual/src/en.txt", CS_AUTO)) {
+            CHECK(toc_insert(&dm, 0, "Contents"), "manual: a table of contents");
+            po.text = 1; po.colour = 1; po.scale = scale = 2; po.datefmt = DT_SHORT;
+            po.title = "EdWord manual"; po.author = "Francis C Bullen"; po.creator = "EdWord test";
+            strcpy(HF(&dm).text[1], "- {page} -");
+            strcpy(HF(&dm).text[0], "EdWord manual{|}{chapter}");
+            HF(&dm).first = 0;
+            sprintf(path, "%s/text.pdf", argv[2]);
+            CHECK(pdf_export(&dm, path, &po), "PDF with the text as text");
+            t = fopen(path, "rb");
+            sz = 0;
+            if (t) { fseek(t, 0, SEEK_END); sz = ftell(t); fclose(t); }
+            printf("  text PDF: %d pages, %ld bytes\n", doc_npages(&dm), sz);
+            sprintf(cmd, "qpdf --check %s >%s/qpdf.txt 2>&1", path, argv[2]);
+            CHECK(system(cmd) == 0, "text PDF passes qpdf --check");
+            sprintf(cmd, "pdftotext -layout %s %s/text.txt 2>/dev/null", path, argv[2]);
+            if (system(cmd) == 0) {
+                sprintf(cmd, "%s/text.txt", argv[2]);
+                t = fopen(cmd, "r");
+                while (t && fgets(line, sizeof line, t)) {
+                    if (strstr(line, "Getting started")) found |= 1;
+                    if (strstr(line, "the spelling dictionary")) found |= 2;
+                    if (strchr(line, '\f')) pages++;
+                }
+                if (t) fclose(t);
+            }
+            CHECK(found == 3, "text PDF: its words can be found and copied");
+            {   /* the header: the title on the left, the chapter on the right */
+                char part[3][120];
+                int pg = dm.lines[doc_find_line(&dm, dm.len - 1)].page;
+                hf_parts(&dm, 0, pg, doc_npages(&dm), DT_SHORT, part);
+                printf("  last page's header: \"%s\" | \"%s\" | \"%s\"\n", part[0], part[1], part[2]);
+                CHECK(!strcmp(part[0], "EdWord manual") && !part[1][0] && part[2][0] && strcmp(part[2], "Contents"),
+                      "header in two parts, the chapter on the right");
+                hf_expand(&dm, 0, pg, doc_npages(&dm), DT_SHORT, line, sizeof line);
+                CHECK(strstr(line, "{") == NULL, "... and in one for the other versions");
+            }
+            sprintf(cmd, "qpdf --json=2 --json-key=outlines %s 2>/dev/null | grep -c '\"title\"' > %s/nout.txt", path, argv[2]);
+            if (system(cmd) == 0 || 1) {
+                int n = 0;
+                sprintf(cmd, "%s/nout.txt", argv[2]);
+                t = fopen(cmd, "r");
+                if (t) { if (fscanf(t, "%d", &n) != 1) n = 0; fclose(t); }
+                printf("  bookmarks: %d\n", n);
+                CHECK(n > 20, "text PDF: bookmarks from the headings");
+            }
+            sprintf(cmd, "grep -c '/Subtype /Link' %s > %s/nlink.txt", path, argv[2]);
+            if (system(cmd) == 0) {
+                int n = 0;
+                sprintf(cmd, "%s/nlink.txt", argv[2]);
+                t = fopen(cmd, "r");
+                if (t) { if (fscanf(t, "%d", &n) != 1) n = 0; fclose(t); }
+                CHECK(n > 20, "text PDF: the contents link to the headings");
+            }
+            po.text = 0;
+            sprintf(path, "%s/textpic.pdf", argv[2]);
+            CHECK(pdf_export(&dm, path, &po), "the same as pictures");
+        }
+        doc_free(&dm);
+        po.text = 0; po.title = po.author = po.creator = NULL;
+    }
+
     /* --- charts of a table's numbers --- */
     {
         static CHOP op[CH_MAXOPS];

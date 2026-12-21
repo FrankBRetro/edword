@@ -322,6 +322,44 @@ void clamp_scroll(DOC *d)
 /*  Drawing                                                           */
 /* ================================================================= */
 
+/* With more than 256 colours text may be smoothed (XGDOS): inverting it
+ * with XOR turns its grey edges into odd colours. There the selection is
+ * drawn instead: a box in the text colour and the text over it again in
+ * the paper's. Elsewhere XOR, which is quicker. */
+static int sel_planes;
+
+static int sel_redraw(void)
+{
+    if (!sel_planes) {
+        short ext[57];
+        vq_extnd(vhandle, 1, ext);
+        sel_planes = ext[4] > 0 ? ext[4] : 1;
+    }
+    return sel_planes > 8;
+}
+
+/* the selected part x1..x2, y1..y2 (screen) of line li's page */
+static void sel_box(DOC *d, GRECT *tp, GRECT *r, long li, long x1, long y1, long x2, long y2)
+{
+    GRECT c;
+    short cp[4];
+    int pg;
+    if (!sel_redraw()) { xor_box(x1, y1, x2, y2); return; }
+    c.g_x = (short)x1; c.g_y = (short)y1; c.g_w = (short)(x2 - x1 + 1); c.g_h = (short)(y2 - y1 + 1);
+    if (!rc_inter(r, &c)) return;
+    pg = d->lines[li].page;
+    vswr_mode(vhandle, MD_REPLACE);
+    fill(&c, ed_fg(), 0);
+    cp[0] = c.g_x; cp[1] = c.g_y; cp[2] = c.g_x + c.g_w - 1; cp[3] = c.g_y + c.g_h - 1;
+    vs_clip(vhandle, 1, cp);
+    draw_page(d, pg, scr_x(d, tp, 0), scr_y(d, tp, pg, 0), d->zoom, 100, &c, ed_bg(), 1);
+    cp[0] = r->g_x; cp[1] = r->g_y; cp[2] = r->g_x + r->g_w - 1; cp[3] = r->g_y + r->g_h - 1;
+    vs_clip(vhandle, 1, cp);
+    vswr_mode(vhandle, MD_XOR);
+    vsf_interior(vhandle, FIS_SOLID);
+    vsf_color(vhandle, 1);
+}
+
 static void draw_selection(DOC *d, GRECT *tp, GRECT *r)
 {
     long a, b, li;
@@ -338,7 +376,7 @@ static void draw_selection(DOC *d, GRECT *tp, GRECT *r)
                 if (y1 > r->g_y + r->g_h || y1 + zx(d, ln->asc + ln->desc) < r->g_y) continue;
                 col_span(d, li, x0, x1, &ca, &cb);
                 xa = doc_x_of(d, li, ca); xb = doc_x_of(d, li, cb);
-                if (xb > xa) xor_box(scr_x(d, tp, xa), y1, scr_x(d, tp, xb) - 1, y1 + zx(d, ln->asc + ln->desc) - 1);
+                if (xb > xa) sel_box(d, tp, r, li, scr_x(d, tp, xa), y1, scr_x(d, tp, xb) - 1, y1 + zx(d, ln->asc + ln->desc) - 1);
             }
     } else if (doc_sel(d, &a, &b)) {
         long la = doc_find_line(d, a), lb = doc_find_line(d, b);
@@ -356,7 +394,7 @@ static void draw_selection(DOC *d, GRECT *tp, GRECT *r)
             y1 = scr_y(d, tp, ln->page, ln->py);
             if (y1 > r->g_y + r->g_h || y1 + zx(d, ln->asc + ln->desc) < r->g_y) continue;
             if (x2 > x1)
-                xor_box(scr_x(d, tp, x1), y1, scr_x(d, tp, x2) - 1, y1 + zx(d, ln->asc + ln->desc) - 1);
+                sel_box(d, tp, r, li, scr_x(d, tp, x1), y1, scr_x(d, tp, x2) - 1, y1 + zx(d, ln->asc + ln->desc) - 1);
         }
     } else if ((d->view == VIEW_DOC || d->focus == 0) && !d->caret_off && !other_pane) {
         long li2 = doc_find_line(d, d->cursor);

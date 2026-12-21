@@ -40,6 +40,55 @@ it says so in an alert and quits, instead of crashing. EdWord's work is in
 whole numbers, so the gain is in the faster instructions rather than the
 FPU.
 
+## New in 3.5
+
+- **PDFs with real text.** The PDF can now hold the text as text, in the
+  standard PDF fonts (Helvetica, Times and Courier, chosen to match each
+  GDOS font). It can be searched, selected and copied, stays sharp at any
+  zoom, and the file is several times smaller. Each word goes where the
+  layout put it, stretched or squeezed to the width it has on screen, so
+  nothing moves. Pictures, drawings and charts are still pictures, at the
+  PDF resolution. *PDF text: Searchable, in standard fonts* in the Export
+  window and the Preferences (on by default) chooses this; off, each page
+  is a picture of the screen's own fonts, as before.
+- **Bookmarks and links in every PDF:** the headings become the PDF's
+  bookmarks (the outline in a reader's sidebar), each entry of a table of
+  contents links to its heading, and the file has a title (the first
+  heading, or `PDFTITLE`) and an author (`PDFAUTHOR`).
+- **Pictures that move with the text.** *Moves with the text* in a
+  picture's or drawing's properties ties it to the paragraph below it: it
+  sits at the top of that paragraph, across the column, and moves with
+  it, to the next page if it doesn't fit, and a heading stays with it. A
+  marker of no width in the paragraph carries it, so undo, cut and paste
+  and the codes view (`[Picture n]`) treat it like any other character;
+  deleting the marker hides the picture, and undo brings it back.
+- **More pictures, linked to their files.** 64 pictures and drawings per
+  document (32 in EdWord Lite and on Workbench 1.3). Copies of a
+  document's settings for undo and layout now hold only the pictures it
+  has. A picture can be kept as a link to its file (`PICTURE name LINK`):
+  the document saves where the file is, not the picture, and EdWord reads
+  it when it is drawn, letting go of the ones not drawn for longest when
+  they take more than a third of the free memory.
+- **Headers and footers in parts:** `{|}` divides one into a left and a
+  right part (or, twice, left, centre and right), and `{chapter}` is the
+  first-level heading the page is in: `Manual{|}{chapter}`, say.
+- **EdWord can make its own manual** on an Atari, with STREX and FCap:
+  `manual/mkkit.sh shots DEST` puts the screenshot build (`make EDDEMO=1`,
+  which now has FCap take its pictures when FCap is running) and
+  `MKSHOTS.REX` in DEST; `manual/mkkit.sh manual DEST all` puts each
+  manual's source as Markdown (`manual/mkmd.py`) and `MKMANUAL.REX` there.
+  `MKMANUAL.REX` opens the Markdown in EdWord, puts in the screenshots,
+  the contents, header and page numbers, and writes the PDF. More script
+  commands for it: `MENU name` (any menu command), `FINDTEXT text`,
+  `CURSOR START|END|LINESTART`, `SELECTPARA`, `FONT name`,
+  `FONTSWAP old new`, `HEADER`/`FOOTER "text" [LEFT|CENTRE|RIGHT] [size]
+  [FIRST|NOTFIRST]`.
+- **Scripts:** `PDF name [TEXT|PICTURES] [SCREEN|150|300|600|1200]`
+  writes a PDF without the dialog; `PDFTITLE`, `PDFAUTHOR`;
+  `PICTURE name LINK`; `PICTUREANCHOR [OFF]` makes the selected picture
+  move with the cursor's paragraph. With these, a script can build a
+  manual: text, screenshots and all, then its PDF.
+
 ## New in 3.4
 
 - **STREX scripting.** The full Atari versions (not EdWord Lite, not PC
@@ -808,12 +857,16 @@ colours, with EdWord set to each language in turn, to take the screenshots
 
 ## Limits
 - 32 documents at once (fewer if the AES runs out of windows); 255 fonts;
-  255 paragraph formats, 48 tables, 32 pictures and
-  drawings per document; 12 columns per table, 16 shapes per drawing, 4 text
+  255 paragraph formats, 48 tables, 64 pictures and
+  drawings per document (32 in EdWord Lite and on Workbench 1.3); 12 columns per table, 16 shapes per drawing, 4 text
   columns per page.
-- At 1x a PDF is at screen resolution (about 70 dpi in high res); use 2x or 3x
-  for sharper pages. Bitmap fonts in the PDF use the nearest size GDOS has
-  loaded, as on screen.
+- A PDF with searchable text uses the standard PDF fonts, so a GDOS font
+  unlike Helvetica, Times or Courier (a script, say) looks different there;
+  turn *Searchable* off to have it exactly as on screen. Accented letters
+  outside Windows code page 1252 (Czech) lose their accents in such PDFs.
+- The PDF resolution (screen, 150 to 1200 dpi) is that of the pictures, and
+  of the whole page when the text isn't searchable. Bitmap fonts in such a
+  PDF use the nearest size GDOS has loaded, as on screen.
 - Zooming with bitmap fonts uses the nearest size that fits; outline fonts
   zoom exactly.
 - Headers and footers in RTF files from other programs are not imported.

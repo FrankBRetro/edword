@@ -142,7 +142,7 @@ static void draw_rows(DOC *d, int page, BAND *b, int sc)
 
 static void draw_hf(DOC *d, int page, BAND *b, int sc, GLYPHFN glyph, void *ctx, int datefmt)
 {
-    char buf[120];
+    static char part[3][120];
     int i, k;
     CELL st;
     const METRICS *m;
@@ -156,13 +156,17 @@ static void draw_hf(DOC *d, int page, BAND *b, int sc, GLYPHFN glyph, void *ctx,
     tw = text_w_px(d, page); mx = pt2px_x(f.ml); mt = pt2px_y(f.mt); mb = pt2px_y(f.mb);
     ph = page_h_px(d); lh = m->asc + m->desc;
     for (i = 0; i < 2; i++) {
+        int j;
         if (!hf_visible(d, i, page)) continue;
-        hf_expand(d, i, page, doc_npages(d), datefmt, buf, sizeof buf);
-        for (w = 0, k = 0; buf[k]; k++) w += m->w[(unsigned char)buf[k]];
-        x = mx + (HF(d).just[i] == J_CENTRE ? (tw - w) / 2 : HF(d).just[i] == J_RIGHT ? tw - w : 0);
+        hf_parts(d, i, page, doc_npages(d), datefmt, part);
         if (i == 0) base = mt > lh ? (mt - lh) / 2 + m->asc : m->asc;
         else base = ph - (mb > lh ? (mb + lh) / 2 - m->asc : lh) + m->asc;
-        text_at(b, glyph, ctx, &st, buf, x * sc, base * sc, sc);
+        for (j = 0; j < 3; j++) {
+            if (!part[j][0]) continue;
+            for (w = 0, k = 0; part[j][k]; k++) w += m->w[(unsigned char)part[j][k]];
+            x = mx + (j == J_CENTRE ? (tw - w) / 2 : j == J_RIGHT ? tw - w : 0);
+            text_at(b, glyph, ctx, &st, part[j], x * sc, base * sc, sc);
+        }
     }
 }
 
@@ -217,6 +221,10 @@ static void draw_charts(DOC *d, int page, int color, BAND *b, int sc, GLYPHFN gl
     }
 }
 
+/* set by the PDF export when it writes the text as text: only pictures,
+ * drawings and charts are drawn here */
+int pd_graphics_only;
+
 int page_render(DOC *d, int page, int color, BAND *b, int sc, GLYPHFN glyph, void *ctx, int datefmt)
 {
     long li, a, e;
@@ -225,8 +233,9 @@ int page_render(DOC *d, int page, int color, BAND *b, int sc, GLYPHFN glyph, voi
      * prints on top */
     for (i = 0; i < d->a.nobj; i++)
         if (d->a.objs[i].page == page) rs_obj(b, d, &d->a.objs[i], color, sc, 1);
-    if (color <= 0) draw_rows(d, page, b, sc);
     if (CHARTS) draw_charts(d, page, color, b, sc, glyph, ctx);
+    if (pd_graphics_only) return 1;
+    if (color <= 0) draw_rows(d, page, b, sc);
     if (page < d->npages) {
         a = d->pgline[page];
         e = d->pgline[page + 1];

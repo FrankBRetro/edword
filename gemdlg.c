@@ -1048,7 +1048,10 @@ int popup2(const char **items, int n, int cur, int cur2, short x, short y)
     objc_draw(t, 0, 2, bx, by, bw, bh);
 #ifdef EDDEMO
     if (demo_on) {
-        int r = demo_dialog(t, bx, by, bw, bh);
+        int r;
+        demo_lock = 2;
+        r = demo_dialog(t, bx, by, bw, bh);
+        demo_lock = 0;
         form_dial(FMD_FINISH, 0, 0, 0, 0, bx, by, bw, bh);
         wind_update(END_MCTRL);
         wind_update(END_UPDATE);
@@ -1683,6 +1686,8 @@ int dlg_table(DOC *d, int insert, int *rows, int *cols, short *w, int *border)
 /* returns 0 cancel, 1 OK, 2 delete, 3 edit the drawing (the object
  * numbers of the picture's dialog and the drawing's are the same up to
  * their buttons) */
+int objprops_anchor;            /* "Moves with the text" was ticked */
+
 int dlg_objprops(DOC *d, OBJ *o)
 {
     static char xb[5], yb[5], wb[5], hb[5], pb[5];
@@ -1702,6 +1707,7 @@ int dlg_objprops(DOC *d, OBJ *o)
         dlg_set(&g, DDP_WBOX, o->wrap == WR_BOX);
         dlg_set(&g, shape = DDP_WSHAPE, o->wrap == WR_SHAPE);
         dlg_set(&g, DDP_FRAME, o->border);
+        dlg_set(&g, DDP_ANCH, o->aid != 0);
         del = DDP_DEL; edt = DDP_EDIT; ok = DDP_OK; g.cancel = DDP_CANCEL;
 #ifdef EDLITE
         dlg_hide(&g, DDP_EDIT);             /* no drawing window in EdWord Lite */
@@ -1713,6 +1719,7 @@ int dlg_objprops(DOC *d, OBJ *o)
         dlg_set(&g, DPP_WNONE, o->wrap == WR_NONE);
         dlg_set(&g, DPP_WBOX, o->wrap != WR_NONE);
         dlg_set(&g, DPP_FRAME, o->border);
+        dlg_set(&g, DPP_ANCH, o->aid != 0);
         del = DPP_DEL; ok = DPP_OK; g.cancel = DPP_CANCEL;
     }
     dlg_tree_end(&g);
@@ -1728,6 +1735,7 @@ int dlg_objprops(DOC *d, OBJ *o)
     o->page = (short)(v < 0 ? 0 : v > doc_npages(d) ? doc_npages(d) : v);
     o->wrap = dlg_on(&g, drw ? DDP_WNONE : DPP_WNONE) ? WR_NONE : shape >= 0 && dlg_on(&g, shape) ? WR_SHAPE : WR_BOX;
     o->border = (short)dlg_on(&g, drw ? DDP_FRAME : DPP_FRAME);
+    objprops_anchor = dlg_on(&g, drw ? DDP_ANCH : DPP_ANCH);
     return i == edt ? 3 : 1;
 }
 

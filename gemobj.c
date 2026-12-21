@@ -275,6 +275,11 @@ void obj_props(DOC *d)
     if (r == 0) return;
     if (r == 2) { obj_delete(d); return; }
     d->a.objs[i] = o;
+    if (objprops_anchor && !o.aid) {
+        /* moves with the paragraph below its top edge from now on */
+        long pos = doc_hit(d, o.page, tw2px_x(o.x), tw2px_y(o.y + o.h) + 2);
+        obj_anchor(d, i, pos);
+    } else if (!objprops_anchor && o.aid) obj_unanchor(d, i);
     obj_moved(d);
     if (r == 3) draw_edit(d, i);
 }
@@ -311,6 +316,8 @@ static void place_new(DOC *d, OBJ *o, long w, long h)
     if (o->y < (long)f.mt * TWIPS) o->y = (long)f.mt * TWIPS;
 }
 
+int picture_link;           /* pictures inserted are kept as links to their files */
+
 /* insert the GEM IMG picture at path */
 /* the picture added under the caret's line, text flowing around it; its
  * object's number, or -1 */
@@ -324,7 +331,7 @@ int picture_add(DOC *d, const char *path)
        gauge doesn't sit over what it left behind while the picture loads */
     pump_redraws();
     busy_begin(L(S_LOADING_PIC));
-    k = img_load(path, &im);
+    k = picture_link ? img_link(path, &im) : img_load(path, &im);
     busy_end();
     if (!k) { alert(1, 3, AL_CANT_READ_IMG, AB_OK); return -1; }
     k = doc_img_add(d, &im);
@@ -785,6 +792,7 @@ static void job_start(void)
     int i;
     for (i = 1; i < npend; i++) pend[i - 1] = pend[i];
     npend--;
+    if (!d || !im->bits || !im->rgb) return;     /* (a linked picture let go meanwhile) */
     for (i = 0; i < NCACHE; i++)                 /* fitted already */
         if (cache[i].d == d && cache[i].src == im->bits && cache[i].w == w && cache[i].h == h && cache[i].colour)
             return;
@@ -997,6 +1005,22 @@ static void draw_frame(long x0, long y0, long x1, long y1, short pen)
     v_pline(vhandle, 5, p);
 }
 
+/* colour, unless it has already failed for want of memory at this size:
+ * trying again at every redraw would make typing crawl */
+static struct { const unsigned char *src; long w, h; } nocol[8];
+static int nnc;
+
+/* a linked picture's pixels are let go: nothing may point at them */
+static void pic_gone(const unsigned char *bits)
+{
+    int i;
+    for (i = 0; i < NCACHE; i++)
+        if (cache[i].d && cache[i].src == bits) { free(cache[i].m.fd_addr); cache[i].d = NULL; cache[i].src = NULL; }
+    for (i = 0; i < 8; i++) if (nocol[i].src == bits) nocol[i].src = NULL;
+    for (i = 0; i < npend; i++) if (pend[i].d && pend[i].im->bits == bits) pend[i].d = NULL;
+    if (job.on && job.src == bits) job_free();
+}
+
 /* a picture or drawing on a page whose top left corner is at screen
  * (ox, oy), at n/den */
 void draw_vdi_obj(DOC *d, const OBJ *o, long ox, long oy, long n, long den)
@@ -1004,11 +1028,8 @@ void draw_vdi_obj(DOC *d, const OBJ *o, long ox, long oy, long n, long den)
     long x = ox + tw2px_xs(o->x, n, den), y = oy + tw2px_ys(o->y, n, den);
     long w = ox + tw2px_xs(o->x + o->w, n, den) - x, h = oy + tw2px_ys(o->y + o->h, n, den) - y;
     int k;
-    if (o->type == OB_IMG && o->img >= 0 && o->img < d->nimg) {
-        /* colour, unless it has already failed for want of memory at this size:
-         * trying again at every redraw would make typing crawl */
-        static struct { const unsigned char *src; long w, h; } nocol[8];
-        static int nnc;
+    img_gone = pic_gone;
+    if (o->type == OB_IMG && o->img >= 0 && o->img < d->nimg && img_ready(d, o->img)) {
         int colour = (tc_ok || pal_ok) && d->imgs[o->img].rgb != NULL, f;
         MFDB *m, scr;
         for (f = 0; f < 8 && colour; f++)
