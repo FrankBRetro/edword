@@ -1,7 +1,8 @@
 @title EdWord {VERSION}
 @subtitle User manual for the Atari ST, STE, TT and Falcon
 @intro A word processor for Atari computers with GDOS fonts, tables, charts, pictures, drawings, colour themes, spelling in six languages, a thesaurus, and RTF and PDF export.
-@shotnote The screenshots were taken on a Falcon in 640x400 with 256 colours, under TOS 4 and without GDOS, so only the system font is shown. With GDOS loaded, the document is shown in its real fonts. EdWord works in every resolution from 640 pixels wide, in monochrome too; "Colours and screens" says what each number of colours adds.
+@shotnote Most screenshots were taken on an ST in high resolution (640x400, monochrome) under MultiTOS, with XGDOS for the fonts. The colour ones, in "Colours and screens" and for the colour themes and pictures, were taken on a Falcon with 256 colours and under MagiC in true colour. EdWord works in every resolution from 640 pixels wide; "Colours and screens" says what each number of colours adds.
+@shotnote_falcon The screenshots were taken on a Falcon in 640x400 with 256 colours under MultiTOS, with XGDOS for the fonts; the true-colour ones under MagiC. EdWord works in every resolution from 640 pixels wide, in monochrome too; "Colours and screens" says what each number of colours adds.
 @contents Contents
 
 # Getting started
@@ -94,11 +95,11 @@ A bracket that is not a known code stays ordinary text.
 ## Colour themes
 On screens with **256 colours or more**, {MT_VIEW} > {M_THEME} colours EdWord's own parts of the window: the toolbars, the information line, the rulers, the codes and the desk around the pages (in the print preview too). Choose one of the themes, such as Classic, Lagoon or Terracotta, or set each of its six colours from 0 to 255; the picture in the dialog shows the result as you choose. {S_APPLY} shows it on the windows at once and {S_CANCEL} puts the colours back. Atari is EdWord's usual look. The dialogs, menus and window frames belong to the system and keep its colours, and the pages are not changed.
 
-![theme] The {S_THEME_TITLE} dialog.
+![theme@falcon] The {S_THEME_TITLE} dialog.
 
 On screens with **high or true colour** (15, 16, 24 or 32 bits), *{S_APPLY_TO}* gives the theme to *{S_THEME_THISDOC}* only, the window that was on top, or to *{S_THEME_ALLDOCS}*, the windows without one of their own. On screens with a palette (up to 256 colours) one theme is for all windows, and these buttons are grey. The theme for all is saved in `EDWORD.INF`.
 
-![themed] Two documents, each with a colour theme of its own (Lagoon and Squash), on a high-colour screen.
+![themed@magic] Two documents, each with a colour theme of its own (Lagoon and Squash), on a high-colour screen.
 
 # Files
 
@@ -266,7 +267,7 @@ The rows are the categories and the columns of numbers the series. A first row o
 ## Pictures
 {MT_INSERT} > {M_PICTURE} places a picture on the page with the cursor. EdWord reads GEM IMG (monochrome, colour, XIMG and true colour), PNG (every kind; transparent parts become white) and IFF ILBM (including HAM and 24-bit). On screens with high or true colour the picture shows in its own colours; with 4, 16 or 256 colours it is dithered to the screen's colours (the more, the closer), and in monochrome to black and white with a dither that keeps its shades. It prints the same way, and keeps its colours in EdWord documents and in a colour PDF.
 
-![picture] A colour picture on a 256-colour screen, with the text flowing around it.
+![picture@falcon] A colour picture on a 256-colour screen, with the text flowing around it.
 
 Click a picture or drawing to select it: handles appear at its corners. **Drag** it to move it (also to another page) and **drag a handle** to resize it; pictures keep their shape unless you hold Shift. The cursor keys move a selected object a little (with Shift, a point at a time), Delete removes it and Esc lets it go.
 
@@ -344,6 +345,10 @@ EdWord works on every screen from 640 pixels wide. More colours add these:
 | 256 colours | colour themes for the toolbars, the information line, rulers, codes and the desk; pictures dithered to 256 colours |
 | High or true colour (15 to 32 bits) | pictures in their own colours; a colour theme for each document window |
 The dialogs, alerts, menus and window frames are drawn by the system in its own colours on every screen.
+
+![main@falcon] EdWord on a Falcon with 256 colours.
+
+![main@magic] EdWord under MagiC on a true-colour screen (1024x768).
 
 # Testing EdWord
 `EDWTEST.PRG` (in the `TEST` folder of the package) is EdWord with a test built in. Put it in the `EDWORD` folder and run it: in English, it chooses every menu command that can be used on a document, types and edits in the page view, the split view and quick edit, makes and changes a table, copies and pastes, saves an EdWord document, exports it in every format, closes everything and opens the files again, checking as it goes. Dialogs are left with their usual button and file selectors cancelled, and your preferences are not changed. It then quits.

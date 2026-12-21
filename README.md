@@ -80,7 +80,7 @@ FPU.
   `MKMANUAL.REX` opens the Markdown in EdWord, puts in the screenshots,
   the contents, header and page numbers, and writes the PDF. More script
   commands for it: `MENU name` (any menu command), `FINDTEXT text`,
-  `CURSOR START|END|LINESTART`, `SELECTPARA`, `FONT name`,
+  `CURSOR START|END|LINESTART`, `SELECTPARA [RETURN]`, `FONT name`,
   `FONTSWAP old new`, `HEADER`/`FOOTER "text" [LEFT|CENTRE|RIGHT] [size]
   [FIRST|NOTFIRST]`.
 - **Scripts:** `PDF name [TEXT|PICTURES] [SCREEN|150|300|600|1200]`

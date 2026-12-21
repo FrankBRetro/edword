@@ -706,11 +706,15 @@ static long anchored_h(LS *s, long i, long e)
 static void lay_from(LS *s, long i, TAIL *t)
 {
     DOC *d = s->d;
+    LS hs;                      /* before the run of headings just laid */
+    long hn = 0, hi = -1;
     find_anchors(d);
     while (i < d->len) {
-        long e, last;
+        long e, last, np = d->nlines;
         const PARA *P;
         unsigned char brk;
+        LS sp;
+        sp = *s;
         if (t && converge(s, i, t)) return;
         if (!t) PROG(i, d->len);
         e = doc_para_end(d, i);
@@ -750,7 +754,22 @@ static void lay_from(LS *s, long i, TAIL *t)
                 place_anchored(s, i, e);
                 lay_para(s, i, e, P);
             }
+            /* the paragraph after a heading moved on as a whole (kept
+             * together, a widow, a picture): the headings go with it */
+            if (hi >= 0 && !P->toc && lay_keep != KEEP_ANY && np > hn && d->nlines > np && hs.y > hs.top &&
+                !same_col(&d->lines[np - 1], &d->lines[np])) {
+                *s = hs;
+                d->nlines = hn;
+                next_col(s);
+                i = hi;
+                hi = -1;
+                continue;
+            }
         }
+        if (P->toc && !P->tbl && brk != CH_PAGE && brk != CH_COLBRK) {
+            if (hi < 0) { hs = sp; hn = np; hi = i; }
+        }
+        else hi = -1;
         if (P->list != LIST_NUMBER) s->listno = 0;
         i = e + 1;
         if (brk == CH_PAGE) ls_page(s, s->page + 1);

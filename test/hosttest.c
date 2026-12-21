@@ -1466,7 +1466,7 @@ int main(int argc, char **argv)
                 if (doc_obj_add(&dm, &o) >= 0 && obj_anchor(&dm, dm.a.nobj - 1, q)) npic++;
             }
             printf("  manual: %ld characters, %d headings, %d page breaks, %d pictures\n", dm.len, nhead, nbrk, npic);
-            CHECK(nhead > 50 && nbrk >= 12 && npic == 51, "headings, chapters and screenshots all there");
+            CHECK(nhead > 50 && nbrk >= 12 && npic == 53, "headings, chapters and screenshots all there");
             q = find_next(&dm, 0, "@@TOC@@", 0, &e);
             CHECK(q >= 0, "the contents' marker");
             if (q >= 0) { doc_delete(&dm, q, e - q); CHECK(toc_insert(&dm, q, "Contents"), "contents put in its place"); }
@@ -1484,6 +1484,18 @@ int main(int argc, char **argv)
                 }
                 printf("  manual: %d pages\n", doc_npages(&dm));
                 CHECK(!bad, "each screenshot on its caption's page");
+                /* no heading left alone at the foot of a page (the paragraph
+                 * after it kept together, or with a picture, moved on) */
+                for (bad = 0, i = 0; i + 1 < dm.nlines; i++) {
+                    LINE *a = &dm.lines[i], *b = &dm.lines[i + 1];
+                    long c = a->start + a->len - 1;
+                    if ((a->flags & LF_LAST) && c >= 0 && c < dm.len && PARA_OF(&dm, &dm.text[c])->toc &&
+                        dm.text[c].ch != CH_PAGE && (a->page != b->page || a->col != b->col)) {
+                        printf("  alone: heading on page %d\n", a->page + 1);
+                        bad++;
+                    }
+                }
+                CHECK(!bad, "no heading alone at the foot of a page");
             }
             po.text = 1; po.colour = 1; po.scale = scale = 1; po.datefmt = DT_SHORT; po.title = "EdWord manual";
             sprintf(path, "%s/MANUALEN.PDF", argv[2]);

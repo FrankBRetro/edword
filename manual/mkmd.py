@@ -13,7 +13,9 @@ writes OUTDIR/MANUALxx.MD and OUTDIR/MANUALxx.CFG for manual/MKMANUAL.REX:
   break, "@@TOC@@" where the contents go, and a page break before each
   chapter;
 - each screenshot as a paragraph "@@PIC:name@@ caption" (the caption in
-  italics): the script puts the picture there;
+  italics): the script puts the picture there; "![name@set]" in the source
+  (@falcon, @magic) gives "@@PIC:name@set@@", a picture from the screenshots
+  in SHOTS' subfolder of that name (colour ones) instead of SHOTS itself;
 - tables with the header row Markdown wants.
 
 The .CFG has lines name=value (title, pdftitle) in the ST's characters.
@@ -67,7 +69,7 @@ def inline(s, ui, bold=True):
     return re.sub(r'\{([A-Z][A-Z0-9_]+)\}', lambda m: b + ui.get(m.group(1), m.group(0)) + b, s)
 
 
-def build(lang, outdir):
+def build(lang, outdir, shots='st'):
     ui = load_strings(lang)
     src = open('manual/src/%s.txt' % lang, encoding='utf-8').read().split('\n')
     meta = {'title': 'EdWord', 'subtitle': 'Manual', 'intro': '', 'shotnote': '', 'contents': 'Contents'}
@@ -102,7 +104,8 @@ def build(lang, outdir):
             out.append(['@@T1@@**' + meta['title'] + '**'])
             out.append(['@@T2@@**' + meta['subtitle'] + '**'])
             out.append([inline(meta['intro'], ui)])
-            out.append(['*' + inline(meta['shotnote'], ui, False) + '*'])
+            note = meta.get('shotnote_' + shots, meta['shotnote'])    # what the shots in SHOTS are
+            out.append(['*' + inline(note, ui, False) + '*'])
             out.append(['\\pagebreak'])
             out.append(['@@TOC@@'])
             first = True
@@ -118,10 +121,10 @@ def build(lang, outdir):
             out.append(['\\pagebreak'])
             out.append(['# ' + inline(line[2:], ui)])
             continue
-        m = re.match(r'!\[(\w+)\]\s*(.*)$', line)
+        m = re.match(r'!\[(\w+)(@\w+)?\]\s*(.*)$', line)     # name, or name@set (FALCON, MAGIC...)
         if m:
             flush()
-            out.append(['@@PIC:%s@@ *%s*' % (m.group(1), inline(m.group(2), ui, False))])
+            out.append(['@@PIC:%s%s@@ *%s*' % (m.group(1), (m.group(2) or '').lower(), inline(m.group(3), ui, False))])
             continue
         if line.startswith('|'):
             if para or items:
@@ -148,8 +151,10 @@ def build(lang, outdir):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3 or (sys.argv[1] not in LANGS and sys.argv[1] != 'all'):
-        sys.exit('usage: mkmd.py en|de|es|it|fr|all OUTDIR')
+    # falcon: SHOTS holds the Falcon's 256-colour screenshots, not the ST's
+    if len(sys.argv) not in (3, 4) or (sys.argv[1] not in LANGS and sys.argv[1] != 'all') or \
+       (len(sys.argv) == 4 and sys.argv[3] not in ('st', 'falcon')):
+        sys.exit('usage: mkmd.py en|de|es|it|fr|all OUTDIR [st|falcon]')
     os.makedirs(sys.argv[2], exist_ok=True)
     for lang in LANGS if sys.argv[1] == 'all' else (sys.argv[1],):
-        build(lang, sys.argv[2])
+        build(lang, sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else 'st')

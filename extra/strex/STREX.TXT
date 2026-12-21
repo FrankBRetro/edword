@@ -119,7 +119,7 @@ EdWord's own:
     CURSOR START|END|LINESTART
                         moves the cursor to the start or end of the
                         document, or of its paragraph
-    SELECTPARA          selects the cursor's paragraph
+    SELECTPARA [RETURN] selects the cursor's paragraph (RETURN: with its Return)
     FONT name           the font for typing, or of the selection: the
                         start of its name (any case), SYSTEM the system
                         font, DEFAULT the one new documents start in; rc
@@ -133,7 +133,7 @@ EdWord's own:
                         first page
     FILENAME            RESULT: the active document's file name ("" if
                         it has never been saved)
-    VERSION             RESULT: "EdWord 3.5.0"
+    VERSION             RESULT: "EdWord 3.5.1"
     PUBSCREEN           RESULT: "" (Amiga public screens have no Atari
                         equivalent; there for scripts written for both)
 

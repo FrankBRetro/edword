@@ -1,7 +1,8 @@
 @title EdWord {VERSION}
 @subtitle Handbuch für Atari ST, STE, TT und Falcon
 @intro Eine Textverarbeitung für Atari-Computer mit GDOS-Schriften, Tabellen, Diagrammen, Bildern, Zeichnungen, Farbschemata, Rechtschreibprüfung in sechs Sprachen, Thesaurus sowie RTF- und PDF-Export.
-@shotnote Die Bildschirmfotos entstanden auf einem Falcon mit 640x400 Pixeln und 256 Farben unter TOS 4 ohne GDOS, daher ist nur die Systemschrift zu sehen. Mit GDOS erscheint das Dokument in seinen echten Schriften. EdWord arbeitet in jeder Auflösung ab 640 Pixeln Breite, auch monochrom; "Farben und Bildschirme" sagt, was jede Farbzahl hinzufügt.
+@shotnote Die meisten Bildschirmfotos entstanden auf einem ST in hoher Auflösung (640x400, monochrom) unter MultiTOS, mit XGDOS für die Schriften. Die farbigen, in "Farben und Bildschirme" und bei den Farbschemas und Bildern, entstanden auf einem Falcon mit 256 Farben und unter MagiC in True Color. EdWord arbeitet in jeder Auflösung ab 640 Pixeln Breite; "Farben und Bildschirme" sagt, was jede Farbzahl hinzufügt.
+@shotnote_falcon Die Bildschirmfotos entstanden auf einem Falcon mit 640x400 Pixeln und 256 Farben unter MultiTOS, mit XGDOS für die Schriften; die True-Color-Bilder unter MagiC. EdWord arbeitet in jeder Auflösung ab 640 Pixeln Breite, auch monochrom; "Farben und Bildschirme" sagt, was jede Farbzahl hinzufügt.
 @contents Inhalt
 
 # Erste Schritte
@@ -94,11 +95,11 @@ Die Codes sind in allen Sprachen englisch. Eine Klammer, die kein bekannter Code
 ## Farbschemata
 Auf Bildschirmen mit **256 Farben oder mehr** färbt {MT_VIEW} > {M_THEME} EdWords eigene Fensterteile: die Symbolleisten, die Infozeile, die Lineale, die Codes und den Hintergrund um die Seiten (auch in der Druckvorschau). Wählen Sie eines der Schemata, etwa Classic, Lagoon oder Terracotta, oder stellen Sie jede seiner sechs Farben von 0 bis 255 ein; das Bild im Dialog zeigt das Ergebnis schon bei der Wahl. {S_APPLY} zeigt es sofort in den Fenstern, {S_CANCEL} stellt die Farben zurück. Atari ist EdWords gewohntes Aussehen. Dialoge, Menüs und Fensterrahmen gehören dem System und behalten seine Farben; die Seiten bleiben unverändert.
 
-![theme] Der Dialog {S_THEME_TITLE}.
+![theme@falcon] Der Dialog {S_THEME_TITLE}.
 
 Auf Bildschirmen mit **High- oder True-Color** (15, 16, 24 oder 32 Bit) gibt *{S_APPLY_TO}* das Schema nur *{S_THEME_THISDOC}*, dem Fenster, das oben lag, oder *{S_THEME_ALLDOCS}*, den Fenstern ohne eigenes. Auf Bildschirmen mit Palette (bis 256 Farben) gilt ein Schema für alle Fenster, und diese Knöpfe sind grau. Das Schema für alle wird in `EDWORD.INF` gespeichert.
 
-![themed] Zwei Dokumente mit je eigenem Farbschema (Lagoon und Squash) auf einem High-Color-Bildschirm.
+![themed@magic] Zwei Dokumente mit je eigenem Farbschema (Lagoon und Squash) auf einem High-Color-Bildschirm.
 
 # Dateien
 
@@ -266,7 +267,7 @@ Die Zeilen sind die Kategorien, die Spalten mit Zahlen die Reihen. Eine erste Ze
 ## Bilder
 {MT_INSERT} > {M_PICTURE} setzt ein Bild auf die Seite mit der Schreibmarke. EdWord liest GEM IMG (monochrom, farbig, XIMG und True Color), PNG (jede Art; Durchsichtiges wird weiß) und IFF ILBM (auch HAM und 24 Bit). Bei High- oder True-Color erscheint das Bild in seinen eigenen Farben; mit 4, 16 oder 256 Farben wird es auf die Bildschirmfarben gerastert (je mehr, desto genauer), monochrom auf Schwarz und Weiß mit einem Raster, das die Abstufungen erhält. So wird es auch gedruckt, und in EdWord-Dokumenten und einem farbigen PDF behält es seine Farben.
 
-![picture] Ein farbiges Bild auf einem Bildschirm mit 256 Farben, vom Text umflossen.
+![picture@falcon] Ein farbiges Bild auf einem Bildschirm mit 256 Farben, vom Text umflossen.
 
 Ein Klick auf ein Bild oder eine Zeichnung wählt es aus: An den Ecken erscheinen Griffe. **Ziehen** Sie es, um es zu verschieben (auch auf eine andere Seite), und **ziehen Sie an einem Griff**, um die Größe zu ändern; Bilder behalten ihr Seitenverhältnis, außer Sie halten Shift. Die Cursortasten verschieben ein ausgewähltes Objekt ein Stück (mit Shift um einen Punkt), Delete entfernt es, Esc hebt die Auswahl auf.
 
@@ -344,6 +345,10 @@ EdWord arbeitet auf jedem Bildschirm ab 640 Pixeln Breite. Mehr Farben bringen F
 | 256 Farben | Farbschemata für Symbolleisten, Infozeile, Lineale, Codes und Hintergrund; Bilder auf 256 Farben gerastert |
 | High- oder True-Color (15 bis 32 Bit) | Bilder in ihren eigenen Farben; ein Farbschema für jedes Dokumentfenster |
 Dialoge, Meldungen, Menüs und Fensterrahmen zeichnet auf jedem Bildschirm das System in seinen eigenen Farben.
+
+![main@falcon] EdWord auf einem Falcon mit 256 Farben.
+
+![main@magic] EdWord unter MagiC auf einem True-Color-Bildschirm (1024x768).
 
 # EdWord testen
 `EDWTEST.PRG` (im Ordner `TEST` des Pakets) ist EdWord mit eingebautem Test. Legen Sie es in den Ordner `EDWORD` und starten Sie es: auf Englisch wählt es jeden Menübefehl, der für ein Dokument möglich ist, tippt und bearbeitet in der Seitenansicht, der geteilten Ansicht und der Schnellbearbeitung, legt eine Tabelle an und ändert sie, kopiert und fügt ein, speichert ein EdWord-Dokument, exportiert es in jedes Format, schließt alles und öffnet die Dateien wieder, und prüft dabei. Dialoge werden mit ihrem üblichen Knopf verlassen, Dateiauswahlen abgebrochen, und Ihre Einstellungen bleiben unverändert. Danach beendet es sich.

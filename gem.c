@@ -2281,9 +2281,13 @@ static long rexx_command2(void *user, char *line, RxsResult *res)
         doc_changed(d);
         return 0;
     }
-    if (!strcmp(cmd, "SELECTPARA")) {           /* the cursor's paragraph (not its Return) */
+    if (!strcmp(cmd, "SELECTPARA")) {           /* the cursor's paragraph (RETURN: and its Return) */
+        long e;
         if (!d || d->iconified) return RXS_RC_WARN;
-        select_range(d, doc_para_start(d, d->cursor), doc_para_end(d, d->cursor));
+        e = doc_para_end(d, d->cursor);
+        arg = rx_word(&p);
+        if (arg && !strcmp(arg, "RETURN") && e < d->len) e++;
+        select_range(d, doc_para_start(d, d->cursor), e);
         return 0;
     }
     if (!strcmp(cmd, "HEADER") || !strcmp(cmd, "FOOTER")) {   /* "text" [LEFT|CENTRE|RIGHT] [FIRST] */

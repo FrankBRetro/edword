@@ -192,7 +192,7 @@ def build(lang, out):
             first_ch = False
             p = Paragraph(inline(line[2:], ui), h1); p.toc_level = 0
             story.append(p); continue
-        m = re.match(r'!\[(\w+)\]\s*(.*)$', line)
+        m = re.match(r'!\[(\w+)(?:@\w+)?\]\s*(.*)$', line)   # name@set: a set EdWord's own manual uses
         if m:
             flush()
             path = os.path.join(shots, m.group(1) + '.png')

@@ -7,7 +7,10 @@
  *         C:\APPS\EDWORD\MANUAL). It needs
  *         MANUALxx.MD and MANUALxx.CFG, made from the manual's source by
  *         manual/mkmd.py (manual/mkkit.sh puts them there), and the
- *         screenshots in SHOTS with SHOTS.TXT, as MKSHOTS.REX leaves them.
+ *         screenshots in SHOTS with SHOTS.TXT, as MKSHOTS.REX leaves them
+ *         (the ST's, in high resolution); the colour ones the manual shows
+ *         in SHOTS\FALCON (256 colours) and SHOTS\MAGIC (true colour), each
+ *         a SHOTS folder of MKSHOTS.REX's with its SHOTS.TXT.
  * font:   a GDOS font for the text (the start of its name, e.g. Dutch or
  *         Swiss), instead of EdWord's default one. In the PDF the text is in
  *         the standard font nearest it: Times for a serif one, Helvetica for
@@ -58,18 +61,16 @@ if open('cfg', cfg, 'R') then do
     call close 'cfg'
 end
 
-/* the screenshots: "SHOT0001.IMG main" */
+/* the screenshots: "SHOT0001.IMG main" in SHOTS\SHOTS.TXT; the colour ones
+   the manual asks for as name@falcon or name@magic in SHOTS\FALCON and
+   SHOTS\MAGIC */
 n = 0
-if open('list', shots'\SHOTS.TXT', 'R') then do
-    do while ~eof('list')
-        parse value readln('list') with f nm .
-        if nm ~= '' then do
-            n = n + 1
-            file.n = f
-            name.n = nm
-        end
-    end
-    call close 'list'
+call read_shots shots, ''
+sets = 'FALCON MAGIC'
+do s = 1 to words(sets)
+    set = word(sets, s)
+    if ~read_shots(shots'\'set, '@'translate(set, 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')) then
+        say 'No' shots'\'set'\SHOTS.TXT: the pictures from the' set 'are left out'
 end
 if n = 0 then say 'No screenshots listed in' shots'\SHOTS.TXT: the manual will have none'
 
@@ -110,9 +111,9 @@ do i = 1 to n
     'FINDTEXT "@@PIC:'name.i'@@ "'
     if rc ~= 0 then iterate                     /* not in this manual */
     'ERASE'
-    'PICTURE' shots'\'file.i 'LINK'
+    'PICTURE' file.i 'LINK'
     if rc ~= 0 then do
-        say 'Could not load' shots'\'file.i '('name.i')'
+        say 'Could not load' file.i '('name.i')'
         iterate
     end
     'PICTURESIZE 130'                           /* 13 cm wide, in proportion */
@@ -122,10 +123,12 @@ end
 'PICTURESELECT 0'
 missing = 0
 'CURSOR START'
-do forever                                      /* markers no screenshot was taken for */
-    'FINDTEXT @@PIC:'
+do forever                                      /* markers no screenshot was taken for: */
+    'FINDTEXT @@PIC:'                           /* the caption goes, with its paragraph */
     if rc ~= 0 then leave
     missing = missing + 1
+    'SELECTPARA RETURN'
+    'ERASE'
 end
 
 /* the contents, header and footer */
@@ -150,7 +153,22 @@ call progress n + 3, n + 4, 'PDF'
 ok = rc
 call progress n + 4, n + 4, 'Done'
 call rxwindow 'SHOW'
-say placed 'screenshots placed;' missing 'markers without one.'
+say placed 'screenshots placed;' missing 'left out (no screenshot).'
 if ok = 0 then say 'Written:' dir'\MANUAL'lang'.PDF and .EWR'
 else say 'The PDF could not be written ('rc')'
 exit ok
+
+/* a SHOTS.TXT's pictures, their names with suffix (@falcon...); 0 if none */
+read_shots: procedure expose n file. name.
+    parse arg dir, suffix
+    if ~open('list', dir'\SHOTS.TXT', 'R') then return 0
+    do while ~eof('list')
+        parse value readln('list') with f nm .
+        if nm ~= '' then do
+            n = n + 1
+            file.n = dir'\'f
+            name.n = nm || suffix
+        end
+    end
+    call close 'list'
+    return 1
