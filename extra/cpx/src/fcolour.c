@@ -351,8 +351,9 @@ static WORD draw_swatch(PARMBLK *pb);
 
 static void build(void)
 {
-    WORD i, c, d, root, frame, left, grid, right, bottom, rbox;
-    graf_handle(&cw, &ch, &d, &d);
+    WORD i, c, root, frame, left, grid, right, bottom, rbox;
+    cw = 8;     /* a page is 256 x 176 in every resolution */
+    ch = 16;
     /* as Atari's: buttons, arrows and knobs grey boxes with a black frame
        (not TOS 4's 3D objects, which draw past their boxes) */
     /* frame and text 1, text drawn transparent (opaque gives each letter a
