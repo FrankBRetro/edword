@@ -10,6 +10,9 @@
 #include <gem.h>
 #include <mint/cookie.h>
 #include <osbind.h>
+#ifndef PCGEM
+#include <mint/mintbind.h>             /* Dpathconf: long file names */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -1122,14 +1125,68 @@ static int docdir_ready(char *out)
 /* the preference has changed: the file selector starts there next time */
 void docdir_changed(void) { seldir[0] = 0; }
 
-int ask_file(const char *title, const char *pattern, const char *defname, char *out)
+/* ----------------------------------------------------------------- */
+/*  Long file names: the AES's file selector gives them (to a program
+ *  that said it takes them, gem.c) on a drive that has them           */
+/* ----------------------------------------------------------------- */
+
+/* does the drive of path (a folder or a file in it) take names longer
+ * than 8.3? Plain TOS has no Dpathconf (an error): no */
+int name_long_ok(const char *path)
 {
-    char name[64];
-    short btn = 0, ok;
-    char *s;
-#ifdef EDDEMO
-    if (demo_on) return demo_file(out);
+#ifdef PCGEM
+    (void)path;
+    return 0;
+#else
+    char dir[200];
+    const char *b = strrchr(path, '\\');
+    long r;
+    size_t n = b ? (size_t)(b - path) : strlen(path);
+    if (n >= sizeof dir - 1) return 0;
+    memcpy(dir, path, n);
+    dir[n] = 0;
+    if (n == 2 && dir[1] == ':') strcat(dir, "\\");   /* the root: "C:\" */
+    r = Dpathconf(dir, 3);                              /* DP_NAMEMAX */
+    return r > 12;
 #endif
+}
+
+/* the extension: what follows the last dot of the name (not of the
+ * path); NULL if it has none */
+const char *name_ext(const char *path)
+{
+    const char *b = strrchr(path, '\\'), *e;
+    if (!b) b = strrchr(path, ':');
+    b = b ? b + 1 : path;
+    e = strrchr(b, '.');
+    return e && e > b ? e + 1 : NULL;
+}
+
+/* name a TOS drive takes, made from a long one: eight letters, a dot and
+ * three, in capitals, with what TOS doesn't take as _ */
+void name_83(const char *from, char *to)
+{
+    const char *e = name_ext(from), *s, *stop;
+    int n = 0, k;
+    s = strrchr(from, '\\');
+    if (s) from = s + 1;
+    stop = e ? e - 1 : from + strlen(from);
+    for (s = from; s < stop && n < 8; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c == '.' || c == ' ') c = '_';
+        if (c == '*' || c == '?' || c == '\\' || c == ':' || c < 32) continue;
+        to[n++] = (char)st_upper(c);
+    }
+    if (!n) to[n++] = '_';
+    if (e && *e) {
+        to[n++] = '.';
+        for (k = 0; e[k] && k < 3; k++) to[n++] = (char)st_upper((unsigned char)e[k]);
+    }
+    to[n] = 0;
+}
+
+static void seldir_init(void)
+{
     if (!seldir[0] && docdir_ready(seldir)) strcat(seldir, "\\*.*");
     if (!seldir[0]) {
         seldir[0] = (char)('A' + Dgetdrv());
@@ -1137,6 +1194,25 @@ int ask_file(const char *title, const char *pattern, const char *defname, char *
         Dgetpath(seldir + 2, 0);
         strcat(seldir, "\\*.*");
     }
+}
+
+/* will the file selector open on a drive with long names? (for the name
+ * it suggests) */
+int ask_dir_long(void)
+{
+    seldir_init();
+    return name_long_ok(seldir);
+}
+
+int ask_file(const char *title, const char *pattern, const char *defname, char *out)
+{
+    char name[256];                     /* the AES may give a long name: 256 */
+    short btn = 0, ok;
+    char *s;
+#ifdef EDDEMO
+    if (demo_on) return demo_file(out);
+#endif
+    seldir_init();
     s = strrchr(seldir, '\\');
     if (s) strcpy(s + 1, pattern);
     strncpy(name, defname ? defname : "", sizeof name - 1);
@@ -1151,9 +1227,13 @@ int ask_file(const char *title, const char *pattern, const char *defname, char *
      * load or save starts, so the selector isn't left on the screen */
     pump_redraws();
     if (!ok || !btn || !name[0]) return 0;
+    seldir[sizeof seldir - 1] = 0;
     strcpy(out, seldir);
     s = strrchr(out, '\\');
     if (s) s[1] = 0; else out[0] = 0;
+    /* a whole path is 126 characters at most (the callers' buffers take
+     * 256) */
+    if (strlen(out) + strlen(name) > 126) { alert(1, 3, AL_LONG_PATH, AB_OK); return 0; }
     strcat(out, name);
     return 1;
 }

@@ -10,7 +10,7 @@
 #include "lang.h"
 
 #ifndef ED_VERSION
-#define ED_VERSION "3.5.2"   /* one more on every commit */
+#define ED_VERSION "3.5.3"   /* one more on every commit */
 #endif
 #ifndef ED_ABOUT
 #define ED_ABOUT ""
@@ -330,6 +330,10 @@ int   popup(const char **items, int n, int cur, short x, short y);
 int   popup2(const char **items, int n, int cur, int cur2, short x, short y);
 void  chart_popup(DOC *d, int tbl, short x, short y);
 int   ask_file(const char *title, const char *pattern, const char *defname, char *out);
+int   ask_dir_long(void);       /* the file selector's folder takes long names */
+int   name_long_ok(const char *path);
+const char *name_ext(const char *path);     /* after the name's last dot, or NULL */
+void  name_83(const char *from, char *to);  /* an 8.3 name made from a long one (13 bytes) */
 int   alert(int def, int icon, int text, int buttons, ...);
 int   dlg_page(DOC *d);
 int   dlg_wrapcol(DOC *d);

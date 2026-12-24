@@ -13,6 +13,9 @@
 #include <gem.h>
 #include <osbind.h>
 #include <mint/cookie.h>
+#ifndef PCGEM
+#include <mint/mintbind.h>             /* Dopendir, Dreaddir, Fxattr: long names */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,13 +32,17 @@ int fsel_for(DOC *d) { (void)d; return 0; }
 #define MAXENT  600
 #define NAMEW   13              /* "FILENAME.EXT" and the folder mark */
 
-typedef struct { char name[14]; char dir; long size; } FENT;
+/* an entry: its name is in the pool (a long one may be 255 characters) */
+typedef struct { char *name; char dir; long size; } FENT;
+#define POOL    16000           /* the names together                          */
 
 static struct {
     short wh;
     FENT *e;
     int   n, top, sel, rows;
-    char  path[200], pat[20], name[64];
+    char  path[200], pat[20], name[256];
+    char *pool;                 /* the entries' names                          */
+    int   lng;                  /* the folder's drive takes long names         */
     int   field;                /* the field typed into: 0 directory, 1 selection */
     int   done;                 /* 1 OK, 2 Cancel */
     char  title[60];
@@ -124,28 +131,102 @@ static int match(const char *p, const char *s)
     return !*s;
 }
 
+/* "*.*" is every file, with an extension or not (a long name may have
+ * none); else as TOS */
+static int pat_match(const char *name)
+{
+    return !strcmp(fs.pat, "*.*") || !strcmp(fs.pat, "*") || match(fs.pat, name);
+}
+
+/* an entry for the list, its name put in the pool; 0 when full */
+static int add_ent(const char *name, int dir, long size, int *used)
+{
+    FENT *f;
+    int n = (int)strlen(name) + 1;
+    if (fs.n >= MAXENT || *used + n > POOL) return 0;
+    f = &fs.e[fs.n++];
+    f->name = fs.pool + *used;
+    memcpy(f->name, name, (size_t)n);
+    *used += n;
+    f->dir = (char)dir;
+    f->size = size;
+    return 1;
+}
+
+#ifndef PCGEM
+/* MiNT's view of a file (Fxattr), as the kernel lays it out */
+typedef struct {
+    unsigned short mode;
+    long index;
+    unsigned short dev, rdev, nlink, uid, gid;
+    long size, blksize, nblocks;
+    unsigned short mtime, mdate, atime, adate, ctime, cdate;
+    unsigned short attr, res2;
+    long res3[2];
+} FXATTR;
+
+/* the folder with its long names (Dopendir and Dreaddir); 0 where the
+ * system hasn't those (plain TOS: EINVFN), and Fsfirst is used */
+static int read_dir_long(int *used)
+{
+    char dir[200], buf[260], full[460];
+    long h, r;
+    size_t n;
+    strcpy(dir, fs.path);
+    n = strlen(dir);
+    if (n > 3 && dir[n - 1] == '\\') dir[n - 1] = 0;  /* "C:\DOCS", but "C:\" */
+    h = Dopendir(dir, 0);
+    if (h == -32L) return 0;                          /* EINVFN */
+    if (h < 0) return 0;                              /* no such folder: as before */
+    while ((r = Dreaddir((short)sizeof buf, h, buf)) == 0) {
+        const char *nm = buf + 4;                     /* after the file's index */
+        FXATTR x;
+        int isdir = 0;
+        long size = 0;
+        if (nm[0] == '.' && (!nm[1] || (nm[1] == '.' && !nm[2]))) continue;
+        if (strlen(fs.path) + strlen(nm) < sizeof full) {
+            sprintf(full, "%s%s", fs.path, nm);
+            if (Fxattr(0, full, &x) == 0) {
+                isdir = (x.mode & 0xF000) == 0x4000;
+                size = x.size;
+            }
+        }
+        if (!isdir && !pat_match(nm)) continue;
+        if (!add_ent(nm, isdir, size, used)) break;
+    }
+    Dclosedir(h);
+    return 1;
+}
+#endif
+
 static void read_dir(void)
 {
     char spec[220];
-    _DTA dta, *old = Fgetdta();
-    int r;
+    _DTA dta, *old;
+    int r, used = 0;
     fs.n = 0;
     fs.top = 0;
     fs.sel = -1;
     if (!fs.e) fs.e = (FENT *)malloc(MAXENT * sizeof(FENT));
-    if (!fs.e) return;
+    if (!fs.pool) fs.pool = (char *)malloc(POOL);
+    if (!fs.e || !fs.pool) return;
+    fs.lng = name_long_ok(fs.path);
+    busy_ptr(1);
+#ifndef PCGEM
+    if (fs.lng && read_dir_long(&used)) {
+        busy_ptr(0);
+        qsort(fs.e, fs.n, sizeof(FENT), ent_cmp);
+        return;
+    }
+#endif
+    old = Fgetdta();
     Fsetdta(&dta);
     sprintf(spec, "%s*.*", fs.path);
-    busy_ptr(1);
-    for (r = Fsfirst(spec, 0x10); r == 0 && fs.n < MAXENT; r = Fsnext()) {
-        FENT *f = &fs.e[fs.n];
+    for (r = Fsfirst(spec, 0x10); r == 0; r = Fsnext()) {
+        int dir = (dta.dta_attribute & 0x10) != 0;
         if (dta.dta_name[0] == '.') continue;
-        f->dir = (dta.dta_attribute & 0x10) != 0;
-        if (!f->dir && !match(fs.pat, dta.dta_name)) continue;
-        strncpy(f->name, dta.dta_name, 13);
-        f->name[13] = 0;
-        f->size = dta.dta_size;
-        fs.n++;
+        if (!dir && !pat_match(dta.dta_name)) continue;
+        if (!add_ent(dta.dta_name, dir, dta.dta_size, &used)) break;
     }
     busy_ptr(0);
     Fsetdta(old);
@@ -196,6 +277,7 @@ static void field(const GRECT *r, const char *s, int focus)
 {
     char t[120];
     int cols = (r->g_w - 6) / wchar, n = (int)strlen(s);
+    if (cols > (int)sizeof t - 1) cols = (int)sizeof t - 1;
     box(r, 0);
     /* the end of a long path is what matters */
     strcpy(t, n > cols ? s + n - cols : s);
@@ -227,7 +309,7 @@ static void draw(const GRECT *clip)
     FLAY Y;
     GRECT r = *clip, t;
     short p[4], i;
-    char s[40];
+    char s[112];
     lay(&Y);
     if (!rc_intersect(&Y.w, &r)) return;
     p[0] = r.g_x; p[1] = r.g_y; p[2] = (short)(r.g_x + r.g_w - 1); p[3] = (short)(r.g_y + r.g_h - 1);
@@ -286,10 +368,19 @@ static void draw(const GRECT *clip)
         FENT *f = &fs.e[fs.top + i];
         short y = (short)(Y.items.g_y + 3 + i * hchar);
         char nm[14], *dot;
-        strcpy(nm, f->name);
-        dot = f->dir ? NULL : strchr(nm, '.');
-        if (dot) { *dot = 0; sprintf(s, "%c %-8s %s", f->dir ? '\007' : ' ', nm, dot + 1); }
-        else sprintf(s, "%c %s", f->dir ? '\007' : ' ', nm);
+        int cols = (Y.items.g_w - 8) / wchar - 2;     /* what the line has room for */
+        if (cols < 8) cols = 8;
+        if (cols > 100) cols = 100;
+        dot = f->dir || strlen(f->name) > 12 ? NULL : strchr(f->name, '.');
+        if (dot && dot - f->name <= 8 && !strchr(dot + 1, '.') && strlen(dot + 1) <= 3) {
+            /* an 8.3 name as TOS shows it: "LETTER   RTF" */
+            strcpy(nm, f->name);
+            nm[dot - f->name] = 0;
+            sprintf(s, "%c %-8s %s", f->dir ? '\007' : ' ', nm, dot + 1);
+        } else if ((int)strlen(f->name) <= cols)       /* a long name as it is */
+            sprintf(s, "%c %s", f->dir ? '\007' : ' ', f->name);
+        else                                           /* cut short, its end kept */
+            sprintf(s, "%c %.*s~%s", f->dir ? '\007' : ' ', cols - 7, f->name, f->name + strlen(f->name) - 6);
         vst_color(vhandle, 1);
         text_at((short)(Y.items.g_x + 4), y, s);
         if (fs.top + i == fs.sel) {
@@ -484,10 +575,16 @@ static void key(short ks, short k)
         redraw_all();
         return;
     }
-    t = fs.name; max = 12;
+    /* the name: 8.3 in capitals on a TOS drive; a long one as typed,
+     * spaces and all, where the drive takes them */
+    t = fs.name; max = fs.lng ? 120 : 12;
     if (scan == 0x0E) { size_t n = strlen(t); if (n) t[n - 1] = 0; }
     else if (scan == 0x53) t[0] = 0;
-    else if (asc > 32 && strlen(t) < max) { size_t n = strlen(t); t[n] = (char)st_upper((unsigned char)asc); t[n + 1] = 0; }
+    else if ((asc > 32 || (asc == 32 && fs.lng && t[0])) && asc != '\\' && asc != ':' && strlen(t) < max) {
+        size_t n = strlen(t);
+        t[n] = (char)(fs.lng ? asc : st_upper((unsigned char)asc));
+        t[n + 1] = 0;
+    }
     else return;
     redraw_all();
 }

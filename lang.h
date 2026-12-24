@@ -104,6 +104,7 @@ enum {
     AL_CANT_READ,
     AL_CANT_READ_IMG,
     AL_CANT_SAVE,
+    AL_LONG_PATH,
     AL_CANT_WRITE,
     AL_COLOUR_OFF,
     AL_FOUR_DOCS,

@@ -726,6 +726,13 @@ es: No se pudo guardar el|documento. El disco puede|estar lleno o protegido.
 it: Impossibile salvare il|documento. Il disco potrebbe|essere pieno o protetto.
 fr: Impossible d'enregistrer le|document. Le disque est|peut-être plein ou protégé.
 cs: Dokument nelze uložit.|Disk je asi plný nebo|chráněný proti zápisu.
+@AL_LONG_PATH
+en: The folder and the name|together are too long:|126 characters at most.
+de: Ordner und Name sind|zusammen zu lang:|höchstens 126 Zeichen.
+es: La carpeta y el nombre|juntos son demasiado largos:|126 caracteres como máximo.
+it: Cartella e nome insieme|sono troppo lunghi:|al massimo 126 caratteri.
+fr: Le dossier et le nom|ensemble sont trop longs :|126 caractères au plus.
+cs: Složka a název jsou|dohromady příliš dlouhé:|nejvýše 126 znaků.
 @AL_CANT_WRITE
 en: Could not write the file.
 de: Die Datei konnte nicht|geschrieben werden.

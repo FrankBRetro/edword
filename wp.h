@@ -156,7 +156,7 @@ typedef struct {
     short w, h, rb;
     unsigned char *bits;
     unsigned char *rgb;         /* NULL: black and white only              */
-    char name[14];
+    char name[40];              /* its file's name, a long one cut short   */
     /* a picture kept as a link to its file (not inside the document): its
      * pixels are read again when needed and may be let go (img_ready) */
     char *link;                 /* the file's path, or NULL                */
@@ -280,8 +280,8 @@ typedef struct {
     CELL  ins;                  /* style used for newly typed text         */
     PARA  insp;                 /* paragraph format for an empty document  */
     char  path[256];
-    char  base[40];             /* short title, e.g. "LETTER.RTF"          */
-    char  name[80], info[200];
+    char  base[128];            /* short title, e.g. "LETTER.RTF" (a long name too) */
+    char  name[160], info[200];
     /* front end state */
     short wh;                   /* GEM window handle, -1 if none           */
     short vsz, vpos, hsz, hpos;

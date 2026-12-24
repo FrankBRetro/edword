@@ -338,8 +338,8 @@ int picture_add(DOC *d, const char *path)
     if (k < 0) { img_free(&im); return -1; }
     {
         const char *b = strrchr(path, '\\');
-        strncpy(d->imgs[k].name, b ? b + 1 : path, 13);
-        d->imgs[k].name[13] = 0;
+        strncpy(d->imgs[k].name, b ? b + 1 : path, sizeof d->imgs[k].name - 1);
+        d->imgs[k].name[sizeof d->imgs[k].name - 1] = 0;
     }
     memset(&o, 0, sizeof o);
     o.type = OB_IMG;

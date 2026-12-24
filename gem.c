@@ -860,24 +860,38 @@ void open_path(const char *path, int text)
 /* EdWord's own document (.EWR) */
 static int is_ewr(const char *path)
 {
-    const char *e = strrchr(path, '.');
-    return e && (e[1] == 'E' || e[1] == 'e') && (e[2] == 'W' || e[2] == 'w') && (e[3] == 'R' || e[3] == 'r') && !e[4];
+    const char *e = name_ext(path);             /* the name's, not a folder's */
+    return e && (e[0] == 'E' || e[0] == 'e') && (e[1] == 'W' || e[1] == 'w') && (e[2] == 'R' || e[2] == 'r') && !e[3];
 }
 
+/* the name the file selector suggests (def: DEFNAME bytes): the
+ * document's with ext (".EWR"). Where the selector opens on a drive with
+ * long names it is the whole name, in its own case ("My letter.ewr");
+ * on a TOS drive an 8.3 one ("MY_LETTE.EWR") */
+#define DEFNAME 128
 static void default_name(DOC *d, const char *ext, char *def)
 {
     char *s;
-    strcpy(def, d->base);
-    s = strchr(def, '.');
-    if (s) *s = 0;
-    def[8] = 0;
-    for (s = def; *s; s++) if (*s == ' ') *s = '_';
-    strcat(def, ext);
+    int lower = 0;
+    strncpy(def, d->base, DEFNAME - 8);
+    def[DEFNAME - 8] = 0;
+    s = (char *)name_ext(def);
+    if (s) s[-1] = 0;
+    if (ask_dir_long()) {
+        for (s = def; *s; s++) if (*s >= 'a' && *s <= 'z') lower = 1;
+        s = def + strlen(def);
+        strcpy(s, ext);
+        if (lower) for (; *s; s++) if (*s >= 'A' && *s <= 'Z') *s += 32;
+    } else {
+        char t[16];
+        name_83(def, t);
+        sprintf(def, "%s%s", t, ext);
+    }
 }
 
 static int save_as(DOC *d)
 {
-    char path[256], def[40];
+    char path[256], def[DEFNAME];
     default_name(d, ".EWR", def);
     if (!ask_file(L(S_FS_SAVE), "*.EWR", def, path)) return 0;
     strcpy(d->path, path);
@@ -1063,7 +1077,7 @@ static void slots_window(int top)
 
 void cmd_pdf(DOC *d)
 {
-    char path[256], def[40];
+    char path[256], def[DEFNAME];
     int ok;
 #ifdef EDLITE
     (void)d; (void)path; (void)def; (void)ok;
@@ -1102,7 +1116,7 @@ int export_doc(DOC *d, int fmt, int crlf, int cs, char *written)
     static const char *ext[] = { ".RTF", ".TXT", ".MD", ".DOC", ".PRO", ".PDF" };
     static const char *pat[] = { "*.RTF", "*.TXT", "*.MD", "*.DOC", "*.PRO", "*.PDF" };
     static const int title[] = { S_FS_EXPRTF, S_FS_EXPORT, S_FS_EXPMD, S_FS_EXPFWP, S_FS_EXPPT, S_FS_PDF };
-    char path[256], def[40];
+    char path[256], def[DEFNAME];
     const char *base;
     int ok;
     written[0] = 0;
@@ -1168,7 +1182,7 @@ static void cmd_repag(DOC *d)
 #ifndef EDLITE
 static void cmd_exptxt(DOC *d)
 {
-    char path[256], def[40];
+    char path[256], def[DEFNAME];
     int crlf, cs, ok;
     if (!dlg_textexport(&crlf, &cs)) return;
     default_name(d, ".TXT", def);
@@ -2643,6 +2657,15 @@ int main(int argc, char *argv[])
 #endif
     ap_id = appl_init();
     if (ap_id < 0) return 1;
+#ifndef PCGEM
+    /* we take long file names from the file selector (every buffer for
+     * one is 256 bytes), and AP_TERM is answered (saving or asking, then
+     * quitting): an AES 4 can close us for a shutdown. Never on an older
+     * AES: TOS 1.04 and 2.06 would try to start a nonsense program when
+     * we quit */
+    if (aes_global[0] >= 0x0400)
+        shel_write(9, 0x0101, 0, NULL, NULL);
+#endif
     /* our name in the desk menu and task managers (MultiTOS, MagiC,
      * XaAES, MyAES...), not the file's EDWORD; a single-tasking AES
      * (one application at a time) keeps its menu for accessories */
@@ -2773,9 +2796,13 @@ int main(int argc, char *argv[])
         else if (!has_gdos) alert(1, 1, AL_NO_GDOS, AB_OK);
     }
 
-    if (argc > 1) {
-        s = argv[1];
-        open_path(s, ends_with(s, ".TXT") || ends_with(s, ".ASC"));
+    {   /* each argument a whole name (MiNTLib undoes ARGV for us, so a
+         * long name with spaces in it is one): each opened */
+        int k;
+        for (k = 1; k < argc && k <= 4; k++) {
+            s = argv[k];
+            open_path(s, ends_with(s, ".TXT") || ends_with(s, ".ASC"));
+        }
     }
     if (pref_live) spell_ensure(1);
     if (!top_doc() && !demo_on) cmd_new();

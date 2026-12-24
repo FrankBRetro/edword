@@ -42,6 +42,16 @@ FPU.
 
 ## New in 3.5
 
+- **Long file names.** With an AES that gives them (the new EmuTOS AES
+  with SpriNT), the file selector hands EdWord long names such as "My
+  first long file name.txt", on drives that take them. EdWord says it can
+  take them only to an AES 4 or later, so TOS 1.04 and 2.06 behave as
+  before. EdWord's own file selector window lists long names too (with
+  Dopendir and Dreaddir; Fsfirst on plain TOS), and takes one typed in.
+  The name EdWord suggests when saving is the document's whole name on
+  such a drive, and an 8.3 one (MY_FIRST.EWR) on a TOS drive. Each name
+  given when EdWord starts is opened, spaces and all. A folder and name
+  together may be 126 characters long.
 - **PDFs with real text.** The PDF can now hold the text as text, in the
   standard PDF fonts (Helvetica, Times and Courier, chosen to match each
   GDOS font). It can be searched, selected and copied, stays sharp at any

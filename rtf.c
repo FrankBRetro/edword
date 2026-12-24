@@ -299,7 +299,7 @@ static void put_text(DOC *d, RSTATE *s, unsigned char ch)
     }
     if (s->dest == D_EDIMGNAME) {
         size_t n = strlen(eim.name);
-        if (n < sizeof eim.name - 1 && ch > ' ') { eim.name[n] = (char)ch; eim.name[n + 1] = 0; }
+        if (n < sizeof eim.name - 1 && (ch > ' ' || (ch == ' ' && n))) {   /* a long name may have spaces */ eim.name[n] = (char)ch; eim.name[n + 1] = 0; }
         return;
     }
     if (s->skip) return;
@@ -510,7 +510,7 @@ static void ed_close(DOC *d, RSTATE *s)
             if (eim.link) {
                 const char *b = strrchr(elink, '\\');
                 if (!b) b = strrchr(elink, '/');
-                strncpy(eim.name, b ? b + 1 : elink, 13);
+                strncpy(eim.name, b ? b + 1 : elink, sizeof eim.name - 1);
                 eob.img = (short)doc_img_add(d, &eim);
                 if (eob.img < 0) img_free(&eim);
                 memset(&eim, 0, sizeof eim);
