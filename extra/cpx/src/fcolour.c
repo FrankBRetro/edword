@@ -360,7 +360,7 @@ static void build(void)
     grey = npens > 8 ? 0x1178 : 0x1170;
     nobj = 0;
     nted = 0;
-    root = add(-1, G_BOX, 0, 0x00001121L, 0, 0, PX(32, 0), PY(11, 0));
+    root = add(-1, G_BOX, 0, 0x00001121L, 0, 0, PX(32, 0), PY(10, 16));
     frame = add(root, G_BOX, 0, 0x00FF1101L, PX(0, 1), 0, PX(31, 6), PY(9, 6));
     left = add(frame, G_BOX, 0, 0x00FF1100L, 0, PY(0, 1), PX(17, 6), PY(9, 5));
     THPOP = addtext(left, TOUCHEXIT, themetxt, 0, 0, PX(17, 6), PY(1, 0), -1, 0x1180);
