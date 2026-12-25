@@ -917,6 +917,7 @@ static int cmd_save(DOC *d, int ask)
     ok = rtf_export(d, d->path);
     busy_end();
     if (!ok) { alert(1, 3, AL_CANT_SAVE, AB_OK); return 0; }
+    desk_changed(d->path);
     set_name(d);
     set_info(d);
     update_winmenu();
@@ -1144,6 +1145,7 @@ int export_doc(DOC *d, int fmt, int crlf, int cs, char *written)
     default:      ok = rtf_export_std(d, path); break;
     }
     busy_end();
+    if (ok) desk_changed(path);
     return ok;
 }
 #endif
@@ -1190,7 +1192,8 @@ static void cmd_exptxt(DOC *d)
     busy_begin(L(S_EXPORTING));
     ok = text_export(d, path, crlf, cs);
     busy_end();
-    if (!ok) alert(1, 3, AL_CANT_WRITE, AB_OK);
+    if (ok) desk_changed(path);
+    else alert(1, 3, AL_CANT_WRITE, AB_OK);
 }
 #endif
 

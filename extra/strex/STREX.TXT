@@ -133,7 +133,7 @@ EdWord's own:
                         first page
     FILENAME            RESULT: the active document's file name ("" if
                         it has never been saved)
-    VERSION             RESULT: "EdWord 3.5.3"
+    VERSION             RESULT: "EdWord 3.5.4"
     PUBSCREEN           RESULT: "" (Amiga public screens have no Atari
                         equivalent; there for scripts written for both)
 

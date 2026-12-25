@@ -10,7 +10,7 @@
 #include "lang.h"
 
 #ifndef ED_VERSION
-#define ED_VERSION "3.5.3"   /* one more on every commit */
+#define ED_VERSION "3.5.4"   /* one more on every commit */
 #endif
 #ifndef ED_ABOUT
 #define ED_ABOUT ""
@@ -330,6 +330,7 @@ int   popup(const char **items, int n, int cur, short x, short y);
 int   popup2(const char **items, int n, int cur, int cur2, short x, short y);
 void  chart_popup(DOC *d, int tbl, short x, short y);
 int   ask_file(const char *title, const char *pattern, const char *defname, char *out);
+void  desk_changed(const char *path);   /* a file written: SH_WDRAW to the desktop */
 int   ask_dir_long(void);       /* the file selector's folder takes long names */
 int   name_long_ok(const char *path);
 const char *name_ext(const char *path);     /* after the name's last dot, or NULL */

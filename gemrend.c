@@ -1405,6 +1405,7 @@ int export_pdf(DOC *d, const char *path, void (*gauge)(long done, long total))
     rs_end();
     style_reset();
     edlog("pdf: done, %s", ok ? "ok" : "failed");
+    if (ok) desk_changed(path);         /* every PDF: menu, Export window, STREX */
     return ok;
 }
 #else

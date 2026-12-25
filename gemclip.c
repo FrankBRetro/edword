@@ -79,6 +79,32 @@ static void scrap_changed(int picture)
 #endif
 }
 
+/* A file was written: the desktop is told (SH_WDRAW, 72, word 3 the
+ * drive, 0 for A:), so a window of that folder shows it. Through the
+ * AES's broadcast, as SC_CHANGED: AES 4 only; others ignore it */
+void desk_changed(const char *path)
+{
+#ifndef PCGEM
+    short m[8];
+    int drv;
+    if (aes_global[0] < 0x0400 || !path || !path[0]) return;
+    if (path[1] == ':') {
+        drv = path[0];
+        if (drv >= 'a' && drv <= 'z') drv -= 32;
+        drv -= 'A';
+        if (drv < 0 || drv > 31) drv = -1;
+    } else
+        drv = Dgetdrv();
+    memset(m, 0, sizeof m);
+    m[0] = 72;                                      /* SH_WDRAW */
+    m[1] = aes_global[2];
+    m[3] = (short)drv;
+    shel_write(7, 0, 0, (char *)m, NULL);           /* SWM_BROADCAST */
+#else
+    (void)path;
+#endif
+}
+
 /* ---- the document clipboard -------------------------------------------- */
 
 static int range_doc(DOC *d, long a, long b, DOC *t)

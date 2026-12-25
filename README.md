@@ -52,6 +52,9 @@ FPU.
   such a drive, and an 8.3 one (MY_FIRST.EWR) on a TOS drive. Each name
   given when EdWord starts is opened, spaces and all. A folder and name
   together may be 126 characters long.
+- **The desktop sees new files.** After saving, exporting or writing a
+  PDF, EdWord tells the desktop (SH_WDRAW, with an AES 4 or later), so a
+  window of that folder shows the file at once.
 - **PDFs with real text.** The PDF can now hold the text as text, in the
   standard PDF fonts (Helvetica, Times and Courier, chosen to match each
   GDOS font). It can be searched, selected and copied, stays sharp at any
