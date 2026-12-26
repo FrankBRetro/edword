@@ -1,0 +1,188 @@
+; EdWord for SpriNTtoMac is a SpIDE project
+project "EdWord"
+version "3.5"
+type c
+cpu 68030
+forms 1
+kind form
+multitask 1
+init app_start
+with hints keyboard themes looks glass
+file "MAIN.FRM"
+file "ABOUT.FRM"
+file "PROGRESS.FRM"
+file "DRAWING.FRM"
+file "SETUP.FRM"
+file "PAGE.FRM"
+file "HEADFOOT.FRM"
+file "PAGENUM.FRM"
+file "INDENTS.FRM"
+file "TABLE.FRM"
+file "TABSET.FRM"
+file "OBJECT.FRM"
+file "SUMMARY.FRM"
+file "IMPORT.FRM"
+file "EXPORT.FRM"
+file "ASKTEXT.FRM"
+file "PRINT.FRM"
+file "TEMPLATE.FRM"
+file "FIND.FRM"
+file "SPELL.FRM"
+file "THESAUR.FRM"
+file "FONTS.FRM"
+file "MAIN.C"
+file "BRIDGE.C"
+file "DIALOGS.C"
+file "TOOLS.C"
+file "DRAWING.C"
+file "LOOK.C"
+file "GEM.C"
+file "GEMWIN.C"
+file "GEMOBJ.C"
+file "GEMREND.C"
+file "GEMCLIP.C"
+file "GEMTOOL.C"
+file "GEMDLG.C"
+file "CORE.C"
+file "FORMATS.C"
+file "RTF.C"
+file "LANG.C"
+menu "File"
+ item "New\t^N" click=m_new
+ item "New from template..." click=m_template
+ item "Copy of this document" click=m_clone
+ item "Open...\t^O" click=m_open
+ item "Import..." click=m_import
+ item "Close\t^U" click=m_close
+ line
+ item "Save\t^S" click=m_save
+ item "Save as..." click=m_save_as
+ item "Export..." click=m_export
+ item "PDF file..." click=m_pdf
+ line
+ item "Page layout..." click=m_layout
+ item "Header and footer..." click=m_headfoot
+ item "Print preview" click=m_preview
+ item "Print...\t^P" click=m_print
+ line
+ item "Quit\t^Q" click=m_quit
+menu "Edit"
+ item "Undo" click=m_undo
+ item "Redo" click=m_redo
+ line
+ item "Cut\t^X" click=m_cut
+ item "Copy\t^C" click=m_copy
+ item "Paste\t^V" click=m_paste
+ item "Cut to slot..." click=m_cut_slot
+ item "Copy to slot..." click=m_copy_slot
+ item "Paste from slot..." click=m_paste_slot
+ line
+ item "Select all\t^A" click=m_all
+ item "Column select" click=m_columns
+ line
+ item "Find and replace...\t^F" click=m_find
+ item "Find next\t^G" click=m_find_next
+ item "Find previous" click=m_find_prev
+menu "Insert"
+ item "Date\t^D" click=m_date
+ item "Time" click=m_time
+ line
+ item "New page" click=m_page_break
+ item "New column" click=m_column_break
+ item "Page numbers..." click=m_page_numbers
+ item "Bookmark..." click=m_set_mark
+ line
+ item "Table..." click=m_table
+ item "Table settings..." click=m_table_set
+ item "Chart..." click=m_chart
+ line
+ item "Picture..." click=m_picture
+ item "Drawing" click=m_drawing
+ item "Its properties..." click=m_object
+ item "Contents" click=m_contents
+ item "File..." click=m_file
+menu "Style"
+ item "Fonts..." click=m_fonts
+ line
+ item "Plain" click=m_plain
+ item "Bold\t^B" click=m_bold
+ item "Italic\t^I" click=m_italic
+ item "Underlined" click=m_under
+ line
+ item "Black" click=m_black
+ item "Red" click=m_red
+ item "Green" click=m_green
+ item "Blue" click=m_blue
+ item "Cyan" click=m_cyan
+ item "Magenta" click=m_magenta
+ item "Yellow" click=m_yellow
+ item "Grey" click=m_grey
+menu "Paragraph"
+ item "Left\t^L" click=m_left
+ item "Centred\t^E" click=m_centre
+ item "Right\t^R" click=m_right
+ item "Both sides" click=m_full
+ line
+ item "Single spacing" click=m_space1
+ item "One and a half" click=m_space15
+ item "Double spacing" click=m_space2
+ line
+ item "Indents..." click=m_indents
+ item "Hanging indent" click=m_hanging
+ item "Bullets\tF9" click=m_bullets
+ item "Numbers\tF10" click=m_numbers
+ line
+ item "Wrap after columns..." click=m_wrap
+menu "Tools"
+ item "Spelling...\t^K" click=m_spell
+ item "Spelling as you type" click=m_live
+ item "Thesaurus..." click=m_thesaurus
+ item "Summary..." click=m_summary
+ item "Repaginate\tF2" click=m_repaginate
+ line
+ item "Clipboard slots" click=m_slots
+ item "Clear the slots..." click=m_no_slots
+ line
+ item "Load dictionary..." click=m_ud_load
+ item "New dictionary..." click=m_ud_new
+ item "1" click=m_ud1
+ item "2" click=m_ud2
+ item "3" click=m_ud3
+ item "4" click=m_ud4
+ line
+ item "Preferences..." click=m_prefs
+menu "View"
+ item "Document\tF4" click=m_view_doc
+ item "Document and codes\t^Y" click=m_view_both
+ item "Codes\tF6" click=m_view_codes
+ item "Two panes" click=m_view_split
+ line
+ item "Larger\tF8" click=m_zoom_in
+ item "Smaller\tF7" click=m_zoom_out
+ item "Page width" click=m_zoom_width
+ item "Whole page" click=m_zoom_page
+ line
+ item "Rulers" click=m_rulers
+ item "Guides" click=m_guides
+ line
+ item "Previous page" click=m_prev_page
+ item "Next page" click=m_next_page
+ item "Go to page...\t^J" click=m_go_page
+ item "Go to bookmark..." click=m_go_mark
+menu "Window"
+ item "Next\t^W" click=win_menu_next
+ item "Tile" click=win_menu_tile
+ item "Cascade" click=win_menu_cascade
+ line
+ item "Theme..." click=theme_choose
+ item "Show hints" click=hints_menu
+ line
+ item "1" click=m_win1
+ item "2" click=m_win2
+ item "3" click=m_win3
+ item "4" click=m_win4
+ item "5" click=m_win5
+ item "6" click=m_win6
+ item "7" click=m_win7
+ item "8" click=m_win8
+ item "9" click=m_win9

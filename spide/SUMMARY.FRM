@@ -1,0 +1,20 @@
+; SpIDE form
+form summary "Summary" dialog 288 232 modal
+label file 16 12 256 16 ""
+label n0 16 36 152 16 "Pages:"
+label v0 176 36 80 16 ""
+label n1 16 54 152 16 "Words:"
+label v1 176 54 80 16 ""
+label n2 16 72 152 16 "Letters:"
+label v2 176 72 80 16 ""
+label n3 16 90 152 16 "without spaces:"
+label v3 176 90 80 16 ""
+label n4 16 108 152 16 "Paragraphs:"
+label v4 176 108 80 16 ""
+label n5 16 126 152 16 "Lines:"
+label v5 176 126 80 16 ""
+label n6 16 144 152 16 "Tables:"
+label v6 176 144 80 16 ""
+label n7 16 162 152 16 "Pictures:"
+label v7 176 162 80 16 ""
+button ok 104 200 80 16 "OK" default close

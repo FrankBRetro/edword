@@ -1,0 +1,16 @@
+/* From the EdWord of the folder above: documents, their layout, tables, charts, pictures, undo. See PORT.H of SpIDE */
+#include <port.h>
+#include "../charset.c"
+#include "../chart.c"
+#include "../codes.c"
+#include "../doc.c"
+#include "../docops.c"
+#include "../edit.c"
+#include "../fwp.c"
+#include "../img.c"
+#include "../layout.c"
+#include "../md.c"
+#include "../pagedraw.c"
+#include "../prt.c"
+#include "../thes.c"
+#include "../undo.c"
