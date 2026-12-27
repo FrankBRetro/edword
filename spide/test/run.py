@@ -1,5 +1,5 @@
 """EdWord for SpriNTtoMac on the simulated Atari of the spasm project: run.py SPASM EDWORD.PRG [test...]"""
-import glob, os, shutil, subprocess, sys, tempfile, unittest
+import re, glob, os, shutil, subprocess, sys, tempfile, unittest
 
 SPASM, PRG = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 NAME = os.path.basename(PRG)
@@ -69,6 +69,11 @@ class Tests(App):
         self.assertIn('\\b', t)
         self.assertIn('\\qc', t)
         self.go('expect L.EWR\nexpect Dear\nexpect middle\nkey ^Q\n', 'L.EWR')
+
+    def test_recent(self):                      # what is opened, imported and saved comes into the desktop's list, and nothing else
+        out = self.go('idle 3\n' + self.SAVE % 'L.EWR' + 'expect [Saved]\nidle 3\nkey ^Q\n', 'C:\\SAMPLE.RTF', EMU_GLASS=100)
+        self.assertEqual(re.findall(r'RECENT (\S+)', out), ['C:\\SAMPLE.RTF', 'C:\\L.EWR'])
+        self.assertNotIn('RECENT', self.go('type Words\nidle 3\nkey ^Q\nexpect Save the changes\nclicktext Discard\n', EMU_GLASS=100))
 
     def test_close(self):                       # nothing is lost without a question
         self.go('type Words\nkey ^U\nexpect Save the changes\nclicktext Cancel\nidle\nexpect Words\nkey ^Q\nexpect Save the changes\nclicktext Discard\n')

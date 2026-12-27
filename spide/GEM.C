@@ -9,7 +9,10 @@
 #define tile_windows ew_tile
 #define fopen ew_fopen
 FILE *ew_fopen(const char *path, const char *mode);
+#define file_detect ew_detect
 #include "../gem.c"
+#undef file_detect
+int file_detect(const char *path, int text);
 #undef open_window
 #undef close_window
 #undef iconify
@@ -34,6 +37,49 @@ FILE *ew_fopen(const char *path, const char *mode)
         strcpy(s, "SETTINGS.INF");
     }
     return fopen(p, mode);
+}
+
+/* the desktop's list of recent documents: the EdWord above keeps the path of its own files only, so for others it is the one that was looked at
+ * last and has become a document of that name */
+static char picked[256];
+
+int ew_detect(const char *path, int text)
+{
+    sprintf(picked, "%.255s", path);
+    return file_detect(path, text);
+}
+
+void app_recent(const char *path);
+static void recent_tick(void)
+{
+    static unsigned long seen[MAX_DOCS];
+    int i;
+    for (i = 0; i < MAX_DOCS; i++)
+    {
+        DOC *d = docs[i];
+        unsigned long sum = 0;
+        const char *s;
+        if (!d || d->wh <= 0)
+        {
+            seen[i] = 0;
+            continue;
+        }
+        for (s = d->path; *s; s++)
+        {
+            sum = sum * 31 + (unsigned char)*s;
+        }
+        if (sum && sum != seen[i])
+        {
+            app_recent(d->path);
+        }
+        seen[i] = sum;
+        s = strrchr(picked, '\\');
+        if (s && !*d->path && !strcmp(d->base, s + 1))
+        {
+            app_recent(picked);
+            *picked = 0;
+        }
+    }
 }
 
 /* ---- the menu ---- the old one looks at the tree's states, and calls these when one has to change */
@@ -220,6 +266,7 @@ long engine_idle(int busy)
         }
         blink_tick();
         autosave_tick();
+        recent_tick();
     }
     return bgprint_active() || pictures_busy() ? 10 : 100;
 }
