@@ -1,5 +1,5 @@
 ; SpIDE form
-form headfoot "Header and footer" dialog 520 248 modal
+form headfoot "Header and footer" dialog 520 248
 label l1 16 16 64 16 "Header:"
 edit head 88 16 416 16 "" max=56
 combo headside 88 40 120 16 "Left\nCentred\nRight"

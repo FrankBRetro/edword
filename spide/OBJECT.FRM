@@ -1,5 +1,5 @@
 ; SpIDE form
-form objprop "Picture" dialog 392 256 modal
+form objprop "Picture" dialog 392 256
 box b1 16 8 360 80 "In mm"
 label l1 32 32 48 16 "Left:"
 spin left 88 32 72 16 "0 2000"

@@ -99,7 +99,9 @@ int engine_start(void)
 {
     short in[11], out[57], a, b, c, e;
     long room;
+    char in_cmd[256], in_tail[256];
     int i;
+    in_cmd[0] = 0;
     ap_id = aes_info(2);
     progdir[0] = 'A' + Dgetdrv();
     progdir[1] = ':';
@@ -107,6 +109,11 @@ int engine_start(void)
     if (progdir[strlen(progdir) - 1] != '\\')
     {
         strcat(progdir, "\\");
+    }
+    if (shel_read(in_cmd, in_tail) && (in_cmd[1] == ':' || in_cmd[0] == '\\') && strrchr(in_cmd, '\\') && strlen(in_cmd) < sizeof progdir && Fattrib(in_cmd, 0, 0) >= 0)
+    {
+        strrchr(in_cmd, '\\')[1] = 0;          /* where the program is, whatever folder it was started in */
+        strcpy(progdir, in_cmd);
     }
     pref_fsel = 0;
     load_prefs();

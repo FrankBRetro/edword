@@ -1,5 +1,5 @@
 ; SpIDE form
-form tabset "Table settings" dialog 456 280 modal
+form tabset "Table settings" dialog 456 280
 label l1 16 16 72 16 "Rows:"
 spin rows 96 16 72 16 "1 200"
 label l2 200 16 72 16 "Columns:"

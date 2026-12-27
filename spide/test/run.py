@@ -73,6 +73,11 @@ class Tests(App):
     def test_close(self):                       # nothing is lost without a question
         self.go('type Words\nkey ^U\nexpect Save the changes\nclicktext Cancel\nidle\nexpect Words\nkey ^Q\nexpect Save the changes\nclicktext Discard\n')
 
+    def test_beside(self):                      # the documents can be used while a dialog is open; what it is about cannot be closed
+        self.go('type Dear \nmenu Tools|Preferences\nidle\nexpect Save by itself\nclicktext Dear\nidle\ntype Atari\nidle\nexpect Atari\nshot b.ppm\nmenu Tools|Preferences\nidle\nkey Return\nidle\nabsent Save by itself\n'
+                'menu File|Page layout\nidle\nexpect Columns\nclicktext Dear\nkey ^U\nidle\nexpect Columns\nkey ^Q\nidle\nexpect Columns\nclicktext Cancel\nidle\nabsent Columns\nexpect Atari\n'
+                'menu Tools|Preferences\nidle\nmenu File|Page layout\nidle\nclicktext Cancel\nidle\nexpect Save by itself\nkey Undo\nidle\nabsent Save by itself\nkey ^Q\nclicktext Discard\n')
+
     def test_undo(self):
         self.go('type Words\nidle\nkey ^A\nkey ^X\nidle\nabsent Words\nkey Undo\nidle\nexpect Words\nkey ^A\nkey ^C\nkey Right\nkey ^V\nidle\nexpect WordsWords\nkey ^U\nclicktext Discard\nkey ^Q\n')
 

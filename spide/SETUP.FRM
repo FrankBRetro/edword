@@ -1,5 +1,5 @@
 ; SpIDE form
-form setup "Preferences" dialog 432 296 modal
+form setup "Preferences" dialog 432 296
 tabs page 8 8 416 240 "General\nDocuments\nSpelling\nPDF and print"
 label l1 24 44 104 16 "Date:" page=1
 combo date 136 44 272 16 "" page=1

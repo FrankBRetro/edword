@@ -1,5 +1,5 @@
 ; SpIDE form
-form template "New from template" dialog 448 264 modal
+form template "New from template" dialog 448 264
 label l1 16 16 80 16 "Kind:"
 combo kind 104 16 232 16 "An empty document\nA letter, British\nA letter, American\nA newsletter"
 label l2 16 52 80 16 "Name:"

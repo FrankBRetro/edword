@@ -1,5 +1,5 @@
 ; SpIDE form
-form asktext "Text file" dialog 344 168 modal
+form asktext "Text file" dialog 344 168
 label found 16 16 312 16 ""
 label l1 16 48 80 16 "Letters:"
 combo letters 104 48 224 16 "Find out\nAtari\nWindows\nUTF-8\nUTF-16"

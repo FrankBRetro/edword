@@ -1,5 +1,5 @@
 ; SpIDE form
-form indents "Indents" dialog 312 144 modal
+form indents "Indents" dialog 312 144
 label l1 16 16 152 16 "Paragraph, in mm:"
 spin left 184 16 72 16 "0 141"
 label l2 16 44 152 16 "Its first line:"

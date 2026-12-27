@@ -1,5 +1,5 @@
 ; SpIDE form
-form pagenum "Page numbers" dialog 336 192 modal
+form pagenum "Page numbers" dialog 336 192
 label l1 16 16 72 16 "Where:"
 combo where 96 16 136 16 "At the top\nAt the bottom"
 label l2 16 44 72 16 "Side:"

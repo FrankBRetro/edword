@@ -37,6 +37,8 @@ void ew_tile(int how);
 void ui_sync(DOC *d);                           /* the tool bar, the lists and the status line show what the document is */
 void ui_menu(int cmd, int on, int tick);
 int  ui_window(int win);                        /* is it one of this program's other windows? */
+int  answering(struct FORM *f);                 /* is it open already? Then it comes to the front */
+int  answer_of(struct FORM *f, DOC *d);         /* waits for a dialog, about a document or NULL, while everything else goes on: 0 is Cancel */
 void main_lists(struct FORM *f);                 /* the fonts, for a new window */
 void command(int cmd);                          /* do_cmd(), and everything shows it */
 

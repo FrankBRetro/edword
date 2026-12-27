@@ -1,5 +1,5 @@
 ; SpIDE form
-form prn "Print" dialog 376 256 modal
+form prn "Print" dialog 376 256
 label printer 16 12 344 16 ""
 box b1 16 36 344 112 "Pages"
 radio all 32 56 200 16 "All" checked

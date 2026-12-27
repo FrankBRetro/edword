@@ -1,5 +1,5 @@
 ; SpIDE form
-form summary "Summary" dialog 288 232 modal
+form summary "Summary" dialog 288 232
 label file 16 12 256 16 ""
 label n0 16 36 152 16 "Pages:"
 label v0 176 36 80 16 ""

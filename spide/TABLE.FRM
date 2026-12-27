@@ -1,5 +1,5 @@
 ; SpIDE form
-form newtab "Table" dialog 288 160 modal
+form newtab "Table" dialog 288 160
 label l1 16 16 80 16 "Rows:"
 spin rows 104 16 72 16 "1 200"
 label l2 16 44 80 16 "Columns:"

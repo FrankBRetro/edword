@@ -407,7 +407,7 @@ static int message(short *m)
         case WM_ARROWED:
         case WM_VSLID:
         case WM_HSLID:
-            if (!jobs && !form_waiting())
+            if (!jobs)
             {
                 engine_input();
                 win_msg(d, m);
@@ -716,10 +716,49 @@ void busy_end(void)
     busy_ptr(0);
 }
 
-/* the old dialogs' sheets */
+/* ---- dialogs that wait, while the documents can be used ---- */
+
+static struct
+{
+    FORM *form;
+    DOC *about;
+} asked[16];
+
+int answering(FORM *f)
+{
+    if (f->win > 0)
+    {
+        form_front(f);
+        return 1;
+    }
+    return 0;
+}
+
+int answer_of(FORM *f, DOC *d)
+{
+    int i, r;
+    for (i = 0; i < 15 && asked[i].form; i++)
+    {
+    }
+    asked[i].form = f;
+    asked[i].about = d;
+    r = form_wait(f);
+    asked[i].form = NULL;
+    return r;
+}
+
+/* a document cannot be closed as long as a dialog is about it, and EdWord not with any (NULL): that one comes to the front */
 int dlg_open_for(DOC *d)
 {
-    (void)d;
+    int i;
+    for (i = 0; i < 16; i++)
+    {
+        if (asked[i].form && (!d || asked[i].about == d))
+        {
+            form_front(asked[i].form);
+            return 1;
+        }
+    }
     return 0;
 }
 

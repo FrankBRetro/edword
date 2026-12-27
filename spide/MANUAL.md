@@ -24,8 +24,8 @@ you know is still there, one folder up, with its own manual, and both read and w
 The programs are in `C:\APPS\EDWORD\SPIDE`: `EDWRD030.PRG` for SpriNTtoMac and other machines with a 68030 or better, `EDWORD.PRG` for a 68000. Start one by a double click, or drop a
 document on it.
 
-It needs no other files. For spelling and the thesaurus it looks for `EDWORD.DIC`, `EDWORD.THS` and the other languages' dictionaries beside itself, and then in the folder above, where the
-other EdWord has them. Without a GDOS it says so, and has the system's font only.
+The dictionaries belong beside the program: `EDWORD.DIC` (English), `EDWORDDE.DIC`, `EDWORDES.DIC`, `EDWORDIT.DIC`, `EDWORDFR.DIC` and `EDWORDCS.DIC`, and `EDWORD.THS`, the thesaurus. They are the
+files of the other EdWord. If one is missing there, the folder above is looked at. It needs no resource file. Without a GDOS it says so, and has the system's font only.
 
 It writes `SETTINGS.INF` (your preferences) and `EDWORD.INF` (where its windows were) into its folder. Those of the other EdWord are left alone. Your own words go to the `USER.UDC` that is
 there already, and to a new one beside the program if there is none.
@@ -195,6 +195,8 @@ A backup is written beside the document, with `.ASV` instead of `.EWR`. One with
 | F7, F8, Shift F8 | smaller, larger, page width |
 | Shift Control Y, Shift Control R | two panes, rulers |
 | Alternate and a letter | the menus |
+
+The documents stay usable while a dialog such as *Preferences* or *Find* is open: their windows can be moved, scrolled and written in.
 
 In a dialog Return is the button with the thick frame and Undo is *Cancel*. Alternate with an underlined letter goes to that object, Tab to the next one.
 

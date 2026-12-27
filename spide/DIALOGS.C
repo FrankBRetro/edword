@@ -77,6 +77,10 @@ int dlg_page(DOC *d)
     PAGESET *p = &PS(d);
     PGFMT m;
     int page = page_of_cursor(d), what = d->a.novr ? 1 : 0, i, turned;
+    if (answering(&frm_sheet))
+    {
+        return 0;
+    }
     page_fmt(d, page, &m);
     for (i = 0; i < d->a.novr; i++)
     {
@@ -101,7 +105,7 @@ int dlg_page(DOC *d)
     ctl_set(&sheet_gap, to_mm(m.colgap));
     ctl_set(&sheet_wrap, p->wrapcol);
     ctl_set(&sheet_what, what);
-    if (!form_modal(&frm_sheet))
+    if (!answer_of(&frm_sheet, d))
     {
         return 0;
     }
@@ -147,13 +151,17 @@ int dlg_page(DOC *d)
 int dlg_headfoot(DOC *d)
 {
     HEADFOOT *h = &HF(d);
+    if (answering(&frm_headfoot))
+    {
+        return 0;
+    }
     ctl_set_text(&headfoot_head, h->text[0]);
     ctl_set_text(&headfoot_foot, h->text[1]);
     ctl_set(&headfoot_headside, h->just[0] % 3);
     ctl_set(&headfoot_footside, h->just[1] % 3);
     ctl_set(&headfoot_size, h->size);
     ctl_set(&headfoot_first, h->first);
-    if (!form_modal(&frm_headfoot))
+    if (!answer_of(&frm_headfoot, d))
     {
         return 0;
     }
@@ -176,6 +184,10 @@ int dlg_headfoot(DOC *d)
 int dlg_pagenum(DOC *d)
 {
     int where = 1, looks = 1, side = 1, found = hf_pagenum_find(d, &where, &looks);
+    if (answering(&frm_pagenum))
+    {
+        return 0;
+    }
     if (found)
     {
         side = HF(d).just[where];
@@ -185,7 +197,7 @@ int dlg_pagenum(DOC *d)
     ctl_set(&pagenum_looks, looks);
     ctl_set(&pagenum_first, HF(d).first);
     ctl_enable(&pagenum_remove, found);
-    if (!form_modal(&frm_pagenum))
+    if (!answer_of(&frm_pagenum, d))
     {
         return 0;
     }
@@ -203,10 +215,14 @@ int dlg_pagenum(DOC *d)
 int dlg_indents(DOC *d, int *left, int *first)
 {
     int l, f;
+    if (answering(&frm_indents))
+    {
+        return 0;
+    }
     (void)d;
     ctl_set(&indents_left, to_mm(*left));
     ctl_set(&indents_first, to_mm(*first));
-    if (!form_modal(&frm_indents))
+    if (!answer_of(&frm_indents, d))
     {
         return 0;
     }
@@ -228,13 +244,16 @@ int dlg_table(DOC *d, int insert, int *rows, int *cols, short *w, int *border)
 {
     CONTROL *by;
     int i;
-    (void)d;
+    if (answering(insert ? &frm_newtab : &frm_tabset))
+    {
+        return 0;
+    }
     if (insert)
     {
         ctl_set(&newtab_rows, *rows);
         ctl_set(&newtab_columns, *cols);
         ctl_set(&newtab_grid, *border);
-        if (!form_modal(&frm_newtab))
+        if (!answer_of(&frm_newtab, d))
         {
             return 0;
         }
@@ -254,7 +273,7 @@ int dlg_table(DOC *d, int insert, int *rows, int *cols, short *w, int *border)
             ctl_set(wide[i], to_mm(w[i]));
         }
     }
-    if (!form_modal(&frm_tabset))
+    if (!answer_of(&frm_tabset, d))
     {
         return 0;
     }
@@ -293,6 +312,10 @@ int dlg_objprops(DOC *d, OBJ *o)
 {
     CONTROL *by;
     int page, drawn = o->type == OB_DRAW;
+    if (answering(&frm_objprop))
+    {
+        return 0;
+    }
     form_title(&frm_objprop, drawn ? "Drawing" : "Picture");
     ctl_set_text(&objprop_wrap, drawn ? "Goes over it\nGoes around its box\nGoes around its shape" : "Goes over it\nGoes around it");
     ctl_set(&objprop_left, to_mm((int)(o->x / TWIPS)));
@@ -304,7 +327,7 @@ int dlg_objprops(DOC *d, OBJ *o)
     ctl_set(&objprop_frame, o->border != 0);
     ctl_set(&objprop_moves, o->aid != 0);
     ctl_hide(&objprop_edit, !drawn);
-    if (!form_modal(&frm_objprop))
+    if (!answer_of(&frm_objprop, d))
     {
         return 0;
     }
@@ -334,6 +357,10 @@ void dlg_summary(DOC *d)
     long v[8];
     char b[50];
     int i;
+    if (answering(&frm_summary))
+    {
+        return;
+    }
     doc_layout(d);
     doc_stats(d, &s);
     v[0] = s.pages;
@@ -351,7 +378,7 @@ void dlg_summary(DOC *d)
         sprintf(b, "%ld", v[i]);
         ctl_set_text(value[i], b);
     }
-    form_modal(&frm_summary);
+    answer_of(&frm_summary, d);
 }
 
 void dlg_about(void)
@@ -366,11 +393,15 @@ int dlg_textimport(int eol, int det, int *cs, int *join)
     static const int ends[] = { S_EOL_NONE, S_EOL_LF, S_EOL_CRLF, S_EOL_CR, S_EOL_MIXED };
     static const char *const set[] = { "", "Atari ST", "Windows", "UTF-8", "UTF-16" };
     char b[100];
+    if (answering(&frm_asktext))
+    {
+        return 0;
+    }
     sprintf(b, L(S_FOUND), L(ends[eol]), set[det]);
     ctl_set_text(&asktext_found, b);
     ctl_set(&asktext_letters, 0);
     ctl_set(&asktext_lines, 0);
-    if (!form_modal(&frm_asktext))
+    if (!answer_of(&frm_asktext, NULL))
     {
         return 0;
     }
@@ -393,6 +424,10 @@ int dlg_print(DOC *d, const char *printer, unsigned char *sel, int *copies, int 
 {
     int n = doc_npages(d), page = page_of_cursor(d), i;
     char b[60];
+    if (answering(&frm_prn))
+    {
+        return 0;
+    }
     sprintf(b, "%.42s", printer);
     ctl_set_text(&prn_printer, b);
     ctl_set(&prn_all, 1);
@@ -402,7 +437,7 @@ int dlg_print(DOC *d, const char *printer, unsigned char *sel, int *copies, int 
     ctl_set(&prn_colour, *colour);
     for (;;)
     {
-        if (!form_modal(&frm_prn))
+        if (!answer_of(&frm_prn, d))
         {
             return 0;
         }
@@ -444,13 +479,17 @@ int dlg_print(DOC *d, const char *printer, unsigned char *sel, int *copies, int 
 
 int dlg_template(int *kind)
 {
+    if (answering(&frm_template))
+    {
+        return 0;
+    }
     ctl_set(&template_kind, *kind);
     ctl_set_text(&template_name, tpl_name);
     ctl_set_text(&template_a1, tpl_addr[0]);
     ctl_set_text(&template_a2, tpl_addr[1]);
     ctl_set_text(&template_a3, tpl_addr[2]);
     ctl_set_text(&template_title, tpl_title);
-    if (!form_modal(&frm_template))
+    if (!answer_of(&frm_template, NULL))
     {
         return 0;
     }
@@ -473,6 +512,10 @@ void prefs_open(void)
     static const short dpi[] = { 0, 150, 300, 600, 1200 };
     char b[NDATEFMT_ST * 40], folder[42], *o = b;
     int i, keep = lay_keep;
+    if (answering(&frm_setup))
+    {
+        return;
+    }
     for (i = 0; i < NDATEFMT_ST; i++)
     {
         if (i)
@@ -512,7 +555,7 @@ void prefs_open(void)
         }
     }
     ctl_set(&setup_behind, pref_bgprint);
-    if (!form_modal(&frm_setup))
+    if (!answer_of(&frm_setup, NULL))
     {
         return;
     }

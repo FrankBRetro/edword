@@ -1,5 +1,5 @@
 ; SpIDE form
-form sheet "Page layout" dialog 392 296 modal
+form sheet "Page layout" dialog 392 296
 label l1 16 16 56 16 "Paper:"
 combo paper 80 16 120 16 "A4\nLetter\nA5\nLegal"
 check across 224 16 136 16 "Landscape"
