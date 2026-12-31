@@ -24,6 +24,7 @@ void ew_update_menu(DOC *d);
 /* GEMWIN.C */
 int  view_above(DOC *d);
 void view_draw(DOC *d, GRECT *clip);
+void look_again(void);                          /* LOOK.C: the colours are to be asked for again */
 
 /* GEMREND.C */
 void sample_text(int font, int size, int attr, int x, int y, int h, const short *corners);    /* for the Fonts window, in a rectangle that is h high */

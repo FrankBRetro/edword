@@ -13,5 +13,6 @@ int view_above(DOC *d)
 /* clip: a part of the page view that can be seen */
 void view_draw(DOC *d, GRECT *clip)
 {
+    look_again();                               /* LOOK.C: the theme may be another */
     draw_window(d, clip);
 }
