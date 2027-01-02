@@ -1282,6 +1282,7 @@ static void dw_close(void)
     dw.open = 0;
     dw.wh = -1;
     dw.d = NULL;
+    graf_mouse(ARROW, NULL);        /* not the drawing tools' cross */
 }
 
 /* close the window if it shows object i of d (which is going away);
@@ -1380,7 +1381,7 @@ static void rubber_snap(int type, short mx, short my, short *lx, short *ly, shor
     if (!(k & (K_LSHIFT | K_RSHIFT))) return;
     dx = *lx - mx; dy = *ly - my;
     if (type == T_LINE) {
-        if (dx < 0 ? -dx : dx >= (dy < 0 ? -dy : dy)) *ly = my; else *lx = mx;
+        if ((dx < 0 ? -dx : dx) >= (dy < 0 ? -dy : dy)) *ly = my; else *lx = mx;
         return;
     }
     s = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
@@ -1729,9 +1730,16 @@ static void dw_msg(short *m)
     GRECT r;
     switch (m[0]) {
     case WM_REDRAW: r.g_x = m[4]; r.g_y = m[5]; r.g_w = m[6]; r.g_h = m[7]; dw_draw(&r); break;
-    case WM_TOPPED: wind_set(dw.wh, WF_TOP, 0, 0, 0, 0); break;
+    case WM_TOPPED: wind_set(dw.wh, WF_TOP, 0, 0, 0, 0); dw_pointer(); break;
     case WM_CLOSED: dw_close(); break;
-    case WM_BOTTOMED: wind_set(dw.wh, WF_BOTTOM, 0, 0, 0, 0); break;
+    case WM_BOTTOMED: wind_set(dw.wh, WF_BOTTOM, 0, 0, 0, 0); graf_mouse(ARROW, NULL); break;
+    /* the cross is for this window only (newer AESes tell) */
+#ifdef WM_ONTOP
+    case WM_ONTOP: dw_pointer(); break;
+#endif
+#ifdef WM_UNTOPPED
+    case WM_UNTOPPED: graf_mouse(ARROW, NULL); break;
+#endif
     case WM_MOVED: wind_set(dw.wh, WF_CURRXYWH, m[4], m[5], m[6], m[7]); break;
     case WM_SIZED: {
         GRECT wa;
