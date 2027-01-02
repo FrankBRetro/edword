@@ -1823,7 +1823,11 @@ void av_init(void)
     memset(m, 0, sizeof m);
     m[0] = AV_PROTOKOLL;
     m[3] = 0x0002 | 0x0004 | 0x0010;               /* VA_START, AV_STARTED, quoted names */
+#ifdef __LP64__
+    m[6] = (short)(SYSTEM_ADDRESS(av_name) >> 16); m[7] = (short)SYSTEM_ADDRESS(av_name);
+#else
     *(char **)(m + 6) = av_name;
+#endif
     av_send(av_server, m);
     edlog("AV server %d", av_server);
 }

@@ -402,10 +402,15 @@ static unsigned long tc_lut[3][256];
 static long cookie_vdo;
 static long read_vdo(void)
 {
+#ifdef __LP64__                 /* in the Mac's own code */
+    if (Getcookie(0x5F56444FL, &cookie_vdo) != C_FOUND) cookie_vdo = -1;
+    return 0;
+#else
     long *jar = *(long **)0x5A0L;
     cookie_vdo = -1;
     if (jar) for (; jar[0]; jar += 2) if (jar[0] == 0x5F56444FL) { cookie_vdo = jar[1]; break; }     /* _VDO */
     return 0;
+#endif
 }
 
 int tc_init(void)
