@@ -1021,6 +1021,23 @@ long doc_x_of(DOC *d, long li, long pos)
     return d->lines[li].x + w.x;
 }
 
+/* After an edit at from that changed only line li, which was *old before:
+ * the page x from which the line has to be drawn again, or -1 for all of
+ * it. Text before the edit stays where it was only if nothing but the
+ * line's length changed: centred, right aligned and justified lines move
+ * as a whole, and a bigger letter moves the baseline. The word before the
+ * edit is drawn too: its spelling mark may come or go. */
+long doc_edit_x(DOC *d, const LINE *old, long li, long from)
+{
+    const LINE *ln = &d->lines[li];
+    LINE t = *old;
+    t.len = ln->len;
+    if (memcmp(&t, ln, sizeof(LINE)) || from < ln->start || from > ln->start + ln->len) return -1;
+    while (from > ln->start && d->text[from - 1].ch == ' ') from--;
+    while (from > ln->start && d->text[from - 1].ch != ' ' && d->text[from - 1].ch != '\t') from--;
+    return doc_x_of(d, li, from);
+}
+
 /* the caret position nearest page x xt on line li */
 long doc_pos_in_line(DOC *d, long li, long xt)
 {

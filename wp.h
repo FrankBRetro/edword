@@ -394,6 +394,7 @@ void lw_init(LWALK *w, DOC *d, long li);
 long lw_adv(LWALK *w);
 void lw_step(LWALK *w);
 long doc_x_of(DOC *d, long li, long pos);
+long doc_edit_x(DOC *d, const LINE *old, long li, long from);
 long doc_pos_in_line(DOC *d, long li, long x);
 long doc_hit(DOC *d, int page, long x, long y);
 long doc_line_vert(DOC *d, long li, long x, int dir);

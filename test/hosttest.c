@@ -1784,6 +1784,50 @@ int main(int argc, char **argv)
         doc_free(&c);
         doc_free(&t);
     }
+    {   /* typing redraws a line from doc_edit_x on: what is left of it must not have changed */
+        static const char abc[] = "aimW il m ";
+        unsigned long rnd = 12345;
+        int just, part[4] = { 0, 0, 0, 0 }, bad = 0, n;
+        for (just = J_LEFT; just <= J_FULL; just++) for (n = 0; n < 3000; n++) {
+            DOC t;
+            LINE ol[64];
+            static CELL oc[2000];
+            static long ox[2000];
+            long on, olen, p, a = 0, eo, en, shift, x, k;
+            doc_init(&t);
+#define RND(m) ((long)((rnd = rnd * 1103515245UL + 12345UL) >> 16 & 0x7fff) % (m))
+            for (k = RND(200) + 1; k > 0; k--) { char s[2]; s[0] = RND(40) ? abc[RND(10)] : RND(2) ? '\t' : '\n'; s[1] = 0; doc_type_str(&t, s); }
+            doc_para_set(&t, 0, t.len, PF_JUST, just);
+            doc_layout(&t);
+            if (t.nlines > 64) { doc_free(&t); continue; }
+            on = t.nlines; olen = t.len;
+            memcpy(ol, t.lines, on * sizeof(LINE));
+            memcpy(oc, t.text, t.len * sizeof(CELL));
+            for (k = 0; k < t.len; k++) ox[k] = doc_x_of(&t, doc_find_line(&t, k), k);
+            p = RND(t.len);
+            if (RND(2)) { char s[2]; s[0] = abc[RND(10)]; s[1] = 0; t.cursor = p; doc_type_str(&t, s); }
+            else doc_delete_range(&t, p, p + 1);
+            doc_layout(&t);
+            shift = t.len - olen;
+            while (a < on && a < t.nlines && !memcmp(&ol[a], &t.lines[a], sizeof(LINE))) a++;
+            for (eo = on - 1, en = t.nlines - 1; eo >= a && en >= a; eo--, en--) {
+                LINE l = ol[eo];
+                l.start += shift;
+                if (memcmp(&l, &t.lines[en], sizeof(LINE))) break;
+            }
+            if (a == eo && a == en && (x = doc_edit_x(&t, &ol[a], a, p)) >= 0) {
+                part[just]++;
+                for (k = ol[a].start; k < ol[a].start + ol[a].len && ox[k] < x; k++)
+                    if (k >= t.len || oc[k].ch != t.text[k].ch || doc_x_of(&t, a, k) != ox[k]) { bad++; break; }
+                if (p > t.lines[a].start && t.text[p - 1].ch != ' ' && t.text[p - 1].ch != '\t' && x > doc_x_of(&t, a, p - 1)) bad++;
+            }
+            doc_free(&t);
+        }
+#undef RND
+        printf("  drawn in part: left %d, centred %d, right %d, justified %d\n", part[0], part[1], part[2], part[3]);
+        CHECK(!bad, "typing: nothing left of the redrawn part changes");
+        CHECK(part[J_LEFT] > 500, "typing: left aligned lines are drawn in part");
+    }
     rs_end();
 
     printf("%s: %d checks, %d failures\n", fails ? "FAILED" : "PASSED", checks, fails);

@@ -981,13 +981,10 @@ static int refresh_changed(DOC *d, long from)
     if (sy < tp.g_y) sy = tp.g_y;
     if (ey > tp.g_y + tp.g_h) ey = tp.g_y + tp.g_h;
     if (ey <= sy) return 1;
-    /* narrow horizontally when the edit is within the first changed line */
-    if (a == en && from >= 0 && from <= d->len) {
-        long li = doc_find_line(d, from);
-        if (li == a && li < d->nlines) {
-            long x0 = doc_x_of(d, li, from);
-            sx = scr_x(d, &tp, x0) - 1;
-        }
+    /* one line, before and after, with the caret in it: from the edit on */
+    if (a == en && a == eo && old_cur == a) {
+        long x0 = doc_edit_x(d, &old_lines[a], a, from);
+        if (x0 >= 0) sx = scr_x(d, &tp, x0) - 1;
     }
     r.g_x = sx >= tp.g_x ? (short)sx : tp.g_x;
     r.g_w = (short)(tp.g_x + tp.g_w - r.g_x);
