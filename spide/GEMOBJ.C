@@ -24,6 +24,7 @@ void drawing_gone(void)
     dw.open = 0;
     dw.wh = -1;
     dw.d = NULL;
+    graf_mouse(ARROW, NULL);                    /* not the drawing tools' cross */
 }
 
 void drawing_draw(GRECT *clip)
